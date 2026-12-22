@@ -1,0 +1,333 @@
+// Moteur audio : synthèse des frappes (Web Audio, aucun fichier son requis),
+// remplacement par des samples enregistrés ou importés, et séquenceur à anticipation.
+
+import { instrument, GROUPS } from './instruments.js';
+
+let ctx = null;
+let master, comp, noiseBuf;
+const instGain = new Map();
+const samples = new Map(); // clé "inst:stroke" | "inst:*" -> AudioBuffer
+
+export function audioCtx() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC({ latencyHint: 'interactive' });
+    comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 4;
+    master = ctx.createGain();
+    master.gain.value = 0.9;
+    master.connect(comp).connect(ctx.destination);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+
+function bus(inst) {
+  if (!instGain.has(inst)) {
+    const g = ctx.createGain();
+    g.connect(master);
+    instGain.set(inst, g);
+  }
+  return instGain.get(inst);
+}
+
+export function setInstrumentVolume(inst, v) {
+  audioCtx();
+  bus(inst).gain.value = v;
+}
+
+export function setSample(key, buffer) {
+  if (buffer) samples.set(key, buffer); else samples.delete(key);
+}
+export const hasSample = key => samples.has(key);
+
+export async function decode(arrayBuffer) {
+  return await audioCtx().decodeAudioData(arrayBuffer.slice(0));
+}
+
+// --- briques de synthèse -------------------------------------------------
+
+function env(g, t, peak, attack, decay) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+}
+
+function tone(out, t, { type = 'sine', f0, f1 = f0, sweep = 0.04, peak = 1, attack = 0.002, decay = 0.3 }) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + sweep);
+  env(g, t, peak, attack, decay);
+  o.connect(g).connect(out);
+  o.start(t);
+  o.stop(t + attack + decay + 0.05);
+}
+
+function noise(out, t, { type = 'bandpass', f = 3000, q = 1, peak = 1, attack = 0.001, decay = 0.1, hp = 0 }) {
+  const s = ctx.createBufferSource();
+  s.buffer = noiseBuf;
+  const flt = ctx.createBiquadFilter();
+  flt.type = type;
+  flt.frequency.value = f;
+  flt.Q.value = q;
+  const g = ctx.createGain();
+  env(g, t, peak, attack, decay);
+  let node = s.connect(flt);
+  if (hp) {
+    const h = ctx.createBiquadFilter();
+    h.type = 'highpass';
+    h.frequency.value = hp;
+    node = node.connect(h);
+  }
+  node.connect(g).connect(out);
+  s.start(t, Math.random() * 0.5);
+  s.stop(t + attack + decay + 0.05);
+}
+
+const SURDO_F = { 'surdo-marc': 55, 'surdo-contra': 68, 'surdo-centre': 86, surdo: 66 };
+
+const SYNTH = {
+  surdo(out, t, st, v, inst) {
+    const f = SURDO_F[inst] || 66;
+    if (st === 'x' || st === 'X') {
+      tone(out, t, { f0: f * 2, f1: f, sweep: 0.03, peak: v, decay: 0.09 });
+      noise(out, t, { type: 'lowpass', f: 900, peak: v * 0.5, decay: 0.03 });
+      return;
+    }
+    const soft = st === 'o' || st === 'g';
+    tone(out, t, { f0: f * 2.4, f1: f, sweep: 0.06, peak: v * (soft ? 0.6 : 1), decay: soft ? 0.45 : 0.9 });
+    tone(out, t, { f0: f * 3.1, f1: f * 1.5, sweep: 0.05, peak: v * 0.15, decay: 0.2 });
+    noise(out, t, { type: 'lowpass', f: 1400, peak: v * 0.35, decay: 0.025 });
+  },
+  caixa(out, t, st, v) {
+    if (st === 'b') {
+      tone(out, t, { type: 'square', f0: 1250, peak: v * 0.35, decay: 0.03 });
+      noise(out, t, { f: 4500, q: 3, peak: v * 0.3, decay: 0.03 });
+      return;
+    }
+    if (st === 'f') {
+      SYNTH.caixa(out, t - 0.028, 'g', v * 0.4);
+      st = 'O';
+    }
+    const rim = st === 'x' || st === 'X';
+    noise(out, t, { f: rim ? 3800 : 2600, q: 0.7, peak: v * (rim ? 1 : 0.8), decay: rim ? 0.14 : 0.17, hp: 900 });
+    tone(out, t, { type: 'triangle', f0: rim ? 420 : 240, f1: rim ? 380 : 200, peak: v * 0.45, decay: 0.05 });
+    if (rim) tone(out, t, { type: 'square', f0: 1700, peak: v * 0.25, decay: 0.015 });
+  },
+  repique(out, t, st, v) {
+    if (st === 'f') { SYNTH.repique(out, t - 0.028, 'g', v); st = 'O'; }
+    const rim = st === 'x' || st === 'X';
+    tone(out, t, { f0: rim ? 620 : 360, f1: rim ? 520 : 320, sweep: 0.03, peak: v * 0.8, decay: rim ? 0.12 : 0.22 });
+    noise(out, t, { f: rim ? 4200 : 2800, q: 1.2, peak: v * (rim ? 0.7 : 0.35), decay: rim ? 0.06 : 0.05 });
+  },
+  tamborim(out, t, st, v) {
+    tone(out, t, { type: 'triangle', f0: 980, f1: 820, sweep: 0.02, peak: v * 0.8, decay: st === 'o' ? 0.05 : 0.08 });
+    noise(out, t, { f: 6000, q: 1.5, peak: v * 0.45, decay: 0.02 });
+  },
+  agogo(out, t, st, v) {
+    const f = st === 'l' ? 830 : 1240;
+    tone(out, t, { f0: f, peak: v * 0.55, decay: 0.38 });
+    tone(out, t, { f0: f * 2.71, peak: v * 0.18, decay: 0.12 });
+    tone(out, t, { type: 'square', f0: f * 4.2, peak: v * 0.05, decay: 0.01 });
+  },
+  chocalho(out, t, st, v) {
+    noise(out, t, { type: 'highpass', f: 5500, q: 0.7, peak: v * 0.55, attack: 0.008, decay: 0.07 });
+  },
+  timba(out, t, st, v) { SYNTH.djembe(out, t, st, v); },
+  djembe(out, t, st, v) {
+    if (st === 's' || st === 'S') {
+      tone(out, t, { f0: 160, f1: 85, sweep: 0.05, peak: v, decay: 0.35 });
+    } else if (st === 'x' || st === 'X') {
+      noise(out, t, { f: 1800, q: 0.8, peak: v * 0.8, decay: 0.07 });
+      tone(out, t, { f0: 520, f1: 420, peak: v * 0.5, decay: 0.06 });
+    } else {
+      tone(out, t, { f0: 330, f1: 280, sweep: 0.03, peak: v * 0.8, decay: 0.16 });
+    }
+  },
+  click(out, t, st, v) {
+    tone(out, t, { type: 'square', f0: st === 'O' ? 1800 : 1200, peak: v * 0.3, decay: 0.025 });
+  },
+};
+
+// Sons des groupes de la partition ("aigus", "tous"...).
+const GROUP_SOUND = {
+  aigus: [['caixa', 0.6], ['tamborim', 0.5]],
+  graves: [['surdo', 1]],
+  // « Tous » = tous les instruments frappent ensemble.
+  tous: [['surdo', 0.8], ['caixa', 0.5], ['repique', 0.45], ['tamborim', 0.35], ['chocalho', 0.3], ['timba', 0.35]],
+  mestre: [['repique', 0.9]],
+};
+
+// Niveau relatif des sons synthétisés : les caisses (bruit large bande) masquaient les autres.
+const SYNTH_LEVEL = { caixa: 0.45, repique: 0.8 };
+
+function velocity(st) {
+  if (st === 'g') return 0.3;
+  if (/[SOX]/.test(st)) return 1;
+  return 0.75;
+}
+
+function playSample(out, t, key, v) {
+  const s = ctx.createBufferSource();
+  s.buffer = samples.get(key);
+  const g = ctx.createGain();
+  g.gain.value = v;
+  s.connect(g).connect(out);
+  s.start(t);
+}
+
+// Joue une frappe à l'instant t (temps du contexte audio).
+export function hit(inst, stroke, t, gainMul = 1) {
+  audioCtx();
+  if (stroke === '.' || stroke === '-') return;
+  const v = velocity(stroke) * gainMul;
+  const out = bus(inst);
+  if (GROUP_SOUND[inst]) {
+    for (const [i, m] of GROUP_SOUND[inst]) hitInto(out, i, stroke, t, v * m);
+    return;
+  }
+  hitInto(out, inst, stroke, t, v);
+}
+
+function hitInto(out, inst, stroke, t, v) {
+  const fam = inst === 'click' ? 'click' : instrument(inst).family;
+  for (const key of [`${inst}:${stroke}`, `${inst}:*`, `${fam}:${stroke}`, `${fam}:*`]) {
+    if (samples.has(key)) return playSample(out, t, key, v);
+  }
+  (SYNTH[fam] || SYNTH.caixa)(out, t, stroke, v * (SYNTH_LEVEL[fam] ?? 1), inst);
+}
+
+export function preview(inst, stroke) {
+  const c = audioCtx();
+  hit(inst, stroke, c.currentTime + 0.02);
+}
+
+// --- séquenceur ----------------------------------------------------------
+// Le "chef d'orchestre" (conductor) fournit les segments à jouer, l'un après l'autre :
+//   next() -> { key, label, part, length (en temps), events: [{t, inst, stroke, voice}] } | null
+
+export class Engine {
+  constructor() {
+    this.bpm = 120;
+    this.muted = new Set();
+    this.solo = new Set();
+    this.metronome = false;
+    this.playing = false;
+    this.segments = []; // segments planifiés : { seg, startBeat }
+    this.onEnd = null;
+  }
+
+  setTempo(bpm) {
+    if (this.playing) {
+      const now = ctx.currentTime;
+      this.anchorBeat = this.beatAt(now);
+      this.anchorTime = now;
+    }
+    this.bpm = bpm;
+  }
+
+  spb() { return 60 / this.bpm; }
+  timeOf(beat) { return this.anchorTime + (beat - this.anchorBeat) * this.spb(); }
+  beatAt(time) { return this.anchorBeat + (time - this.anchorTime) / this.spb(); }
+
+  audible(voiceId, inst) {
+    const base = voiceId?.split('@')[0];
+    if (this.solo.size) return this.solo.has(base);
+    return !this.muted.has(base) && !this.muted.has('inst:' + inst);
+  }
+
+  start(conductor) {
+    audioCtx();
+    this.stop();
+    this.conductor = conductor;
+    this.anchorTime = ctx.currentTime + 0.12;
+    this.anchorBeat = 0;
+    this.segments = [];
+    this.cursorBeat = 0; // fin du dernier segment planifié
+    this.current = null;
+    this.playing = true;
+    this.lastMetro = -1;
+    this.pull();
+    this.timer = setInterval(() => this.tick(), 25);
+    this.tick();
+  }
+
+  stop() {
+    clearInterval(this.timer);
+    this.playing = false;
+    if (ctx && instGain.size) {
+      // coupe net ce qui a déjà été planifié
+      for (const [inst, g] of instGain) {
+        const v = g.gain.value;
+        g.disconnect();
+        const ng = ctx.createGain();
+        ng.gain.value = v;
+        ng.connect(master);
+        instGain.set(inst, ng);
+      }
+    }
+  }
+
+  pull() {
+    const seg = this.conductor.next();
+    if (!seg) { this.current = null; return false; }
+    this.current = { seg, startBeat: this.cursorBeat, idx: 0 };
+    this.segments.push(this.current);
+    if (this.segments.length > 8) this.segments.shift();
+    this.cursorBeat += seg.length;
+    return true;
+  }
+
+  tick() {
+    if (!this.playing) return;
+    const horizon = ctx.currentTime + 0.15;
+    while (this.current) {
+      const { seg, startBeat } = this.current;
+      const evs = seg.events;
+      while (this.current.idx < evs.length) {
+        const e = evs[this.current.idx];
+        const t = this.timeOf(startBeat + e.t);
+        if (t > horizon) break;
+        if (t >= ctx.currentTime - 0.05 && this.audible(e.voice, e.inst)) hit(e.inst, e.stroke, t);
+        this.current.idx++;
+      }
+      if (this.current.idx < evs.length) break;
+      if (this.timeOf(startBeat + seg.length) > horizon) break;
+      if (!this.pull()) break;
+    }
+    // métronome
+    if (this.metronome) {
+      const bEnd = Math.floor(this.beatAt(horizon));
+      for (let b = Math.max(this.lastMetro + 1, Math.ceil(this.beatAt(ctx.currentTime))); b <= bEnd; b++) {
+        if (b < this.cursorBeat) hit('click', b % 4 === 0 ? 'O' : 'o', this.timeOf(b));
+        this.lastMetro = b;
+      }
+    } else {
+      this.lastMetro = Math.floor(this.beatAt(horizon));
+    }
+    if (!this.current && ctx.currentTime > this.timeOf(this.cursorBeat) + 0.3) {
+      this.stop();
+      this.onEnd?.();
+    }
+  }
+
+  // Position audible : { seg, beat (dans le segment), abs }
+  position() {
+    if (!this.playing || !ctx) return null;
+    const abs = this.beatAt(ctx.currentTime);
+    for (let i = this.segments.length - 1; i >= 0; i--) {
+      const s = this.segments[i];
+      if (abs >= s.startBeat) return { seg: s.seg, beat: abs - s.startBeat, abs };
+    }
+    return { seg: this.segments[0]?.seg, beat: abs, abs };
+  }
+}
+
+export const engine = new Engine();
+export const groupMembers = id => GROUPS.find(g => g.id === id)?.members || [];

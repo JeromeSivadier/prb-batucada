@@ -1,0 +1,101 @@
+# PRB Batucada
+
+Application de révision pour les musiciens de la batucada Peaux Rouges Bateria.
+Android d'abord, hors connexion, tout en local, aucune dépendance externe, budget nul.
+
+## Ce que fait cette version
+
+- **Morceaux** : Funk, Nago et Tippy Reggae retranscrits depuis les partitions du Drive (tourne, intro, breaks, arrêts, fin) ;
+  Danse du feu (Samba) avec son déroulement et ses signes ; les 7 autres morceaux listés « à numériser ».
+- **Lecteur de révision** : grille synchronisée façon partition papier (une ligne par voix, mesures numérotées),
+  tempo de 40 à 220 bpm (le réglage est mémorisé pour chaque morceau), métronome, décompte, niveau base ou avancé,
+  couper une voix ou l'écouter seule (M/S), « Mon pupitre seul » et « Sans moi » (jouer par-dessus),
+  boucle sur une plage de mesures (toucher les numéros de mesure).
+- **Morceau complet** : intro, tourne, chaque break séparé par N tours de tourne (réglable), break de fin.
+- **Mestre virtuel** : la tourne tourne, on touche un break, il part au tour suivant avec son signe affiché en grand,
+  puis retour à la tourne. Le mode automatique choisit les breaks au hasard après 2 à 4 tours.
+- **Scan** : photo d'une grille, reconnaissance locale (hampes, têtes ■ ● ✕, hampes longues/courtes de l'agogô),
+  validation case par case, choix de l'instrument par ligne, écoute immédiate, enregistrement sur le téléphone.
+  Partir d'une grille vierge est aussi possible.
+- **Signes** : répertoire des signes et quiz « quel break annonce ce signe ? », photo du geste possible pour chaque break.
+- **Sons** : tout est synthétisé (Web Audio). Chaque frappe de chaque instrument peut être remplacée par un son
+  importé ou enregistré au micro (fonction admin), stocké sur le téléphone.
+- **Données** : sauvegarde et restauration en JSON. Les morceaux du Drive sont en lecture seule ; « Créer une copie perso »
+  permet de modifier une grille.
+
+## Choix techniques
+
+**PWA en JavaScript natif (modules ES, sans build).** Une PWA s'installe sur Android depuis Chrome, fonctionne
+hors connexion grâce au service worker, accède à la caméra, au micro et au stockage local, et ne coûte rien à
+publier. Pas de framework ni de bundler : le code se lit et se modifie directement, et il n'y a aucune dépendance
+à maintenir. Si un vrai APK devient utile (Play Store, accès natif), le même dossier s'emballe tel quel avec
+Capacitor.
+
+| Fichier | Rôle |
+|---|---|
+| `js/model.js` | Modèle de données et compilation d'une partie en événements sonores |
+| `js/songs.js` | Bibliothèque de référence, retranscrite des partitions du Drive |
+| `js/instruments.js` | Instruments, groupes (aigus, graves, tous), frappes |
+| `js/audio.js` | Synthèse des frappes, samples perso, séquenceur à anticipation (planification Web Audio) |
+| `js/conductor.js` | Enchaînement : boucle, morceau complet, mestre virtuel |
+| `js/omr.js` | Reconnaissance de grille manuscrite (aucune dépendance) |
+| `js/store.js`, `js/state.js` | IndexedDB (morceaux perso, sons, photos de signes, réglages) |
+| `js/views/*` | Écrans : lecteur, scan, signes, réglages |
+| `sw.js`, `manifest.webmanifest` | Installation et mode hors connexion |
+
+### Modèle de données
+
+```
+Song   { id, name, style, subdivision: 4 | 3, beatsPerBar, tempo: {default,min,max},
+         origin: drive | scan | perso, order: [partId], parts: [Part] }
+Part   { id, kind: intro | tourne | break | arret | conversation | fin, name,
+         sign: { text, drawing? }, partial?, voices: [Voice], confidence? }
+Voice  { id, inst, label, level?: base | avance, slot?, pattern | seq: [{label, pattern, times}] }
+```
+
+Une grille s'écrit un mot par temps, un caractère par frappe : `s.s. x.o. .oo. xo.o`.
+Les caractères d'un temps se répartissent uniformément, donc `...` = triolet et `oooooooo` = triples croches,
+ce qui gère le ternaire (Nago) et les passages rapides sans cas particulier.
+Symboles : `s` ■ frappe pleine, `o` ● frappe normale, `x` ✕ étouffée/rim/slap, `b` bord, `f` fla, `g` fantôme,
+`h`/`l` cloche aiguë/grave, majuscule = accent, `.` silence.
+
+- **Tourne** : chaque voix boucle sur sa propre longueur (PPCM), donc une phrase d'agogô de 4 mesures tourne
+  au-dessus d'un surdo de 2 mesures.
+- **Break partiel** (`partial: true`) : les pupitres absents de la grille continuent la tourne.
+- **Enchaînement de phrases** (`seq`) : Nago, tamborims (Tamb 3 ×1, Tamb 1 ×2, Tamb 2 ×3).
+- **Niveaux** : les voix d'un même `slot` sont des alternatives base / avancé.
+- **Prévu pour le mestre** (plus tard) : `origin`, `order` (déroulement), signes, copies perso éditables.
+  Le partage pourra se faire en échangeant ces mêmes fichiers JSON.
+
+## L'essayer sur Android
+
+Ouvrir https://jeromesivadier.github.io/prb-batucada/ dans Chrome, puis choisir « Installer l'application » dans le menu.
+Après la première ouverture, l'appli fonctionne hors connexion.
+
+En local, téléphone branché en USB : `npx serve .` sur le PC, `adb reverse tcp:3000 tcp:3000`,
+puis ouvrir `http://localhost:3000` sur le téléphone.
+
+## Publier une mise à jour
+
+GitHub Pages sert la racine de la branche `main`. À chaque version, changer `CACHE` dans `sw.js`
+(`prb-v7`, puis `prb-v8`…) : sans cela, les téléphones gardent l'ancienne version en cache.
+
+## v7 : Nago et Samba
+
+- Nago : départ à 92 bpm, phrases de tamborim répétées 1, 2 et 3 fois.
+- Samba : 163 bpm (vidéo de Toulouse 2023).
+
+## v6 : tempos et déroulés relevés sur les vidéos 2024
+
+- Tempos de référence : Zoukaé 146, Ayo 118, Gwadalada 157.
+- Le « morceau complet » suit l'ordre des breaks joué aux Festéjades 2024 pour ces trois morceaux.
+- Ajouts relevés à l'oreille, à confirmer : corcovado (Zoukaé), break de fin (Ayo), passage sans surdos et fin (Gwadalada).
+
+## Tests faits
+
+- Les 4 morceaux saisis passent la validation (symboles, nombre de temps).
+- Parcours complet dans Chrome mobile (390 px) et sur grand écran, sans erreur console : accueil, fiche, lecteur,
+  mestre virtuel, scan, signes, réglages.
+- Reconnaissance testée sur 9 photos réelles du Drive : la tourne de surdo Funk est lue sans erreur ; Nago
+  (ternaire, 9 lignes) et Tippy Reggae sont lus en grande partie ; les photos de travers ou chargées
+  (caisse Funk, break chut) demandent des corrections. C'est le rôle de l'écran de validation.

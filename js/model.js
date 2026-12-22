@@ -1,0 +1,180 @@
+// Modèle de données d'un morceau et compilation en événements sonores.
+//
+// Song {
+//   id, name, style, tempo: { default, min, max }, subdivision: 4 (binaire) | 3 (ternaire),
+//   beatsPerBar: 4, origin: 'drive' | 'scan' | 'perso', status: 'valide' | 'a-verifier',
+//   sources: [{ title, driveId }], notes,
+//   parts: [Part],
+//   order: [partId]          // déroulement de référence (fiche de déroulement), facultatif
+// }
+// Part {
+//   id, kind: 'intro' | 'tourne' | 'break' | 'arret' | 'fin' | 'conversation',
+//   name, sign: { text, drawing? (svg path), photo? (id de blob) },
+//   partial: bool            // break joué par certains pupitres seulement : les autres gardent la tourne
+//   voices: [Voice], notes, confidence: 'sure' | 'approx'
+// }
+// Voice {
+//   id, inst (id d'instrument ou de groupe), label, level: 'base' | 'avance' | undefined,
+//   slot,                    // les voix de même slot sont des alternatives (niveaux)
+//   pattern: "s.s. x..o .ss. xs.o | ...",  // un mot par temps, un caractère par frappe
+//   seq: [{ label, pattern, times }]       // ou un enchaînement de phrases (ex. Nago tamborims)
+// }
+//
+// Grille : chaque temps est un mot. Ses caractères se répartissent uniformément sur le temps,
+// donc "...." = 4 doubles croches, "..." = triolet, "oooooooo" = triples croches.
+// "-" = temps vide. "|" = barre de mesure (purement visuel).
+
+export const KINDS = {
+  intro: 'Intro',
+  tourne: 'Tourne',
+  break: 'Break',
+  arret: 'Arrêt',
+  conversation: 'Questions-réponses',
+  fin: 'Break de fin',
+};
+
+export function parseBeats(pattern = '') {
+  return pattern
+    .replace(/\|/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(tok => (tok === '-' ? '....' : tok).split(''));
+}
+
+export const beatsToPattern = (beats, perBar = 4) =>
+  beats.map((b, i) => b.join('') + ((i + 1) % perBar === 0 && i + 1 < beats.length ? ' |' : '')).join(' ');
+
+export function voiceBeats(v) {
+  if (v.seq?.length) {
+    return v.seq.flatMap(ph => {
+      const b = parseBeats(ph.pattern);
+      return Array.from({ length: ph.times || 1 }, () => b).flat();
+    });
+  }
+  return parseBeats(v.pattern);
+}
+
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const lcm = (a, b) => (a && b ? (a * b) / gcd(a, b) : a || b);
+
+// Longueur d'une partie en temps. Une tourne boucle chaque voix sur le PPCM des longueurs.
+export function partLength(part, voices = part.voices) {
+  const lens = voices.map(v => voiceBeats(v).length).filter(Boolean);
+  if (!lens.length) return 4;
+  if (part.kind === 'tourne') {
+    const l = lens.reduce(lcm, 1);
+    return l <= 96 ? l : Math.max(...lens);
+  }
+  return Math.max(...lens);
+}
+
+// Choisit les voix à jouer pour un niveau donné.
+export function selectVoices(part, level = 'base') {
+  const bySlot = new Map();
+  for (const v of part.voices) {
+    const k = v.slot || v.id;
+    if (!bySlot.has(k)) bySlot.set(k, []);
+    bySlot.get(k).push(v);
+  }
+  const out = [];
+  for (const list of bySlot.values()) {
+    const exact = list.filter(v => v.level === level);
+    out.push(...(exact.length ? exact : list.filter(v => !v.level).length ? list.filter(v => !v.level) : [list[0]]));
+  }
+  return out;
+}
+
+export const findPart = (song, id) => song.parts.find(p => p.id === id);
+export const tourneOf = song => song.parts.find(p => p.kind === 'tourne' && p.voices.length) || song.parts.find(p => p.kind === 'tourne');
+
+// Compile une partie en événements { t (en temps depuis le début du segment), inst, stroke, voice }.
+// opts: { level, repeats, loop (boucler les voix courtes), range: [debut, fin] en temps, song, covered }
+export function compilePart(song, part, opts = {}) {
+  const level = opts.level || 'base';
+  const voices = selectVoices(part, level);
+  const base = partLength(part, voices);
+  const repeats = opts.repeats || 1;
+  let length = base * repeats;
+  let [from, to] = opts.range || [0, length];
+  to = Math.min(to, length);
+  const loopVoices = part.kind === 'tourne' || opts.loop;
+  const events = [];
+
+  const push = (v, beats, startBeat, loop) => {
+    const n = beats.length;
+    if (!n) return;
+    for (let t = from; t < to; t++) {
+      const idx = t - startBeat;
+      if (idx < 0) continue;
+      if (!loop && idx >= n) break;
+      const beat = beats[idx % n];
+      const k = beat.length;
+      beat.forEach((st, i) => {
+        if (st !== '.' && st !== '-') events.push({ t: t - from + i / k, inst: v.inst, stroke: st, voice: v.id });
+      });
+    }
+  };
+
+  for (const v of voices) push(v, voiceBeats(v), 0, loopVoices);
+
+  // Break partiel : les pupitres non concernés continuent la tourne.
+  if (part.partial && song) {
+    const tourne = tourneOf(song);
+    if (tourne && tourne !== part) {
+      const covered = new Set(voices.map(v => v.inst));
+      for (const v of selectVoices(tourne, level)) {
+        if (!covered.has(v.inst)) push({ ...v, id: v.id + '@tourne' }, voiceBeats(v), 0, true);
+      }
+    }
+  }
+  events.sort((a, b) => a.t - b.t);
+  return { length: to - from, events, voices };
+}
+
+// Plan du morceau complet : intro, tourne, breaks séparés par la tourne, fin.
+export function fullSongPlan(song, { tours = 2, shuffle = false } = {}) {
+  const P = k => song.parts.filter(p => p.kind === k && p.voices.length);
+  const intro = P('intro')[0];
+  const tourne = tourneOf(song);
+  const fin = P('fin')[0];
+  let breaks = song.order?.length
+    ? song.order.map(id => findPart(song, id)).filter(p => p && ['break', 'arret', 'conversation'].includes(p.kind))
+    : song.parts.filter(p => ['break', 'conversation'].includes(p.kind));
+  breaks = breaks.filter(p => p.voices.length);
+  if (shuffle) breaks = [...breaks].sort(() => Math.random() - 0.5);
+  const plan = [];
+  if (intro) plan.push({ part: intro.id, repeats: 1 });
+  if (tourne) plan.push({ part: tourne.id, repeats: tours });
+  for (const b of breaks) {
+    plan.push({ part: b.id, repeats: 1 });
+    if (tourne) plan.push({ part: tourne.id, repeats: tours });
+  }
+  if (fin) plan.push({ part: fin.id, repeats: 1 });
+  return plan;
+}
+
+export function songStats(song) {
+  const insts = new Set();
+  song.parts.forEach(p => p.voices.forEach(v => insts.add(v.inst)));
+  return {
+    parts: song.parts.length,
+    breaks: song.parts.filter(p => ['break', 'arret', 'conversation'].includes(p.kind)).length,
+    insts: [...insts],
+    approx: song.parts.some(p => p.confidence === 'approx'),
+  };
+}
+
+export const uid = (p = 'id') => p + '-' + Math.random().toString(36).slice(2, 9);
+
+export function validateSong(s) {
+  const errs = [];
+  if (!s.name) errs.push('Nom manquant');
+  if (![3, 4].includes(s.subdivision)) errs.push('Subdivision 3 ou 4 attendue');
+  if (!s.parts?.length) errs.push('Aucune partie');
+  s.parts?.forEach(p => p.voices.forEach(v => {
+    const beats = voiceBeats(v);
+    if (!beats.length) errs.push(`${p.name} / ${v.label || v.inst} : grille vide`);
+    beats.forEach((b, i) => b.forEach(c => { if (!/[.sSoOxXbfghl]/.test(c)) errs.push(`${p.name} / ${v.label || v.inst} temps ${i + 1} : symbole « ${c} » inconnu`); }));
+  }));
+  return errs;
+}
