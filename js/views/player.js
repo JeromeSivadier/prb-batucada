@@ -61,7 +61,7 @@ export function playerView() {
       <button class="btn sm" data-act="focus" data-f="moi" aria-pressed="${state.focus === 'moi'}">Mon pupitre seul</button>
       <button class="btn sm" data-act="focus" data-f="sans-moi" aria-pressed="${state.focus === 'sans-moi'}">Sans moi</button>
       <button class="btn sm" data-act="metro" aria-pressed="${!!settings.get('metro', false)}">Métronome</button>
-      <button class="btn sm" data-act="count" aria-pressed="${!!settings.get('count', true)}">Décompte</button>
+      <button class="btn sm" data-act="count" aria-pressed="${!!settings.get('count', false)}">Décompte</button>
     </div>
     <div class="nowbar"><span id="nowLabel">${esc(part.name)}</span><span class="bar"><i id="nowProg"></i></span><span id="loopInfo" class="small muted">${state.loop ? `Boucle mesures ${state.loop[0] + 1} à ${state.loop[1] + 1}` : ''}</span></div>
   </div></div>
@@ -163,7 +163,7 @@ function applyMix() {
 
 function buildConductor(song) {
   const lv = level();
-  const count = settings.get('count', true);
+  const count = settings.get('count', false);
   if (state.mode === 'complet') return planConductor(song, { level: lv, count, tours: settings.get('tours', 2) });
   if (state.mode === 'mestre') return mestreConductor(song, { level: lv, count, auto: settings.get('autoMestre', false) });
   const part = findPart(song, state.partId);
@@ -178,6 +178,7 @@ export async function start() {
   applyMix();
   engine.setTempo(tempoFor(song));
   engine.metronome = settings.get('metro', false);
+  engine.subdivision = song.subdivision;
   conductor = buildConductor(song);
   engine.onEnd = () => { stop(); toast('Fin du morceau'); };
   engine.start(conductor);
@@ -288,7 +289,7 @@ export async function onAction(act, el, ev) {
       el.setAttribute('aria-pressed', engine.metronome);
       return true;
     case 'count':
-      await settings.set('count', !settings.get('count', true));
+      await settings.set('count', !settings.get('count', false));
       el.setAttribute('aria-pressed', settings.get('count'));
       return true;
     case 'mute':

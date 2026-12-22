@@ -26,9 +26,19 @@ export const CYCLES = {
   tamborim: ['.', 'x', 'o', 'X', 'g'],
   agogo: ['.', 'l', 'h'],
   chocalho: ['.', 'o', 'O', 'g'],
-  timba: ['.', 'o', 'x', 's', 'O'],
-  djembe: ['.', 's', 'o', 'x', 'g'],
+  timba: ['.', 'o', 'x', 's', 'O', 'f', 'g'],
   group: ['.', 'o', 'x', 's', 'O'],
+};
+
+// Sons à enregistrer : le minimum par famille. Toutes les autres frappes en sont déduites (voir audio.js).
+export const RECORD = {
+  surdo: [['s', 'Son clair']],
+  caixa: [['o', 'Frappe normale'], ['x', 'Rim']],
+  repique: [['o', 'Frappe normale'], ['x', 'Rim']],
+  tamborim: [['x', 'Frappe']],
+  agogo: [['h', 'Cloche aiguë (Ti)'], ['l', 'Cloche grave (Ton)']],
+  chocalho: [['o', 'Frappe']],
+  timba: [['s', 'Grave'], ['o', 'Ton ouvert'], ['x', 'Claqué']],
 };
 
 export const INSTRUMENTS = [
@@ -41,8 +51,8 @@ export const INSTRUMENTS = [
   { id: 'tamborim', name: 'Tamborim', short: 'Tamb', family: 'tamborim', aka: ['tamb', 'tb', 'tamborim', 'tambourin'] },
   { id: 'agogo', name: 'Agogô', short: 'Agogô', family: 'agogo', aka: ['agogo', 'agogô'] },
   { id: 'chocalho', name: 'Chocalho', short: 'Choc', family: 'chocalho', aka: ['chocalho', 'shaker'] },
-  { id: 'timba', name: 'Timba', short: 'Timba', family: 'timba', aka: ['timba'] },
-  { id: 'djembe', name: 'Djembé', short: 'Djembé', family: 'djembe', aka: ['djembé', 'djembe'] },
+  // La troupe ne joue que des timbas : les partitions de djembé sont pour la timba.
+  { id: 'timba', name: 'Timba', short: 'Timba', family: 'timba', aka: ['timba', 'djembé', 'djembe'] },
 ];
 
 export const GROUPS = [
@@ -52,9 +62,22 @@ export const GROUPS = [
   { id: 'mestre', name: 'Mestre (appel)', family: 'group', members: [] },
 ];
 
+// Instruments supprimés -> remplaçant (morceaux et réglages déjà enregistrés sur les téléphones).
+export const RENAMED = { djembe: 'timba' };
+
+// Clé de son "inst:frappe" d'une ancienne version -> clé actuelle, ou null si ce son n'est plus utilisé.
+export function sampleKey(key) {
+  const [id, st = ''] = key.split(':');
+  const inst = RENAMED[id] || id;
+  const def = INSTRUMENTS.find(i => i.id === inst);
+  if (!def || inst === 'surdo') return null;
+  const s = st.toLowerCase();
+  return RECORD[def.family].some(([k]) => k === s) ? `${inst}:${s}` : null;
+}
+
 const BY_ID = Object.fromEntries([...INSTRUMENTS, ...GROUPS].map(i => [i.id, i]));
 
-export const instrument = id => BY_ID[id] || BY_ID.tous;
+export const instrument = id => BY_ID[id] || BY_ID[RENAMED[id]] || BY_ID.tous;
 export const isGroup = id => GROUPS.some(g => g.id === id);
 
 // Est-ce qu'une voix écrite pour `voiceInst` concerne le musicien qui joue `myInst` ?

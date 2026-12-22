@@ -2,7 +2,8 @@
 
 import { LIBRARY } from './songs.js';
 import { db, settings } from './store.js';
-import { setSample, decode } from './audio.js';
+import { setSample, hasSample, decode } from './audio.js';
+import { RENAMED, sampleKey } from './instruments.js';
 
 export const state = {
   view: 'accueil',
@@ -22,15 +23,27 @@ const photoUrls = new Map();
 
 export const me = () => ({ inst: settings.get('inst', null), level: settings.get('level', 'base') });
 
+// Morceaux enregistrés avant la fusion djembé / timba.
+function migrate(song) {
+  song.parts?.forEach(p => p.voices?.forEach(v => { v.inst = RENAMED[v.inst] || v.inst; }));
+  return song;
+}
+
 export async function loadAll() {
   await settings.load();
-  const user = (await db.all('songs').catch(() => [])).map(([, s]) => s);
+  const inst = settings.get('inst');
+  if (RENAMED[inst]) await settings.set('inst', RENAMED[inst]);
+  const user = (await db.all('songs').catch(() => [])).map(([, s]) => migrate(s));
   songs = [...LIBRARY.map(s => structuredClone(s)), ...user];
   // samples personnels
   const blobs = await db.all('blobs').catch(() => []);
+  const current = k => sampleKey(k.slice(7)) === k.slice(7);
+  blobs.sort(([a], [b]) => current(b) - current(a)); // les clés actuelles d'abord : un ancien son ne les remplace pas
   for (const [k, v] of blobs) {
     if (k.startsWith('sample:')) {
-      try { setSample(k.slice(7), await decode(await v.blob.arrayBuffer())); } catch { /* son illisible */ }
+      const key = sampleKey(k.slice(7));
+      if (!key || hasSample(key)) continue;
+      try { setSample(key, await decode(await v.blob.arrayBuffer())); } catch { /* son illisible */ }
     } else if (k.startsWith('sign:')) {
       photoUrls.set(k.slice(5), URL.createObjectURL(v.blob));
     }
@@ -40,6 +53,7 @@ export async function loadAll() {
 export const getSong = id => songs.find(s => s.id === id);
 
 export async function saveSong(song) {
+  migrate(song);
   song.updatedAt = Date.now();
   const i = songs.findIndex(s => s.id === song.id);
   if (i >= 0) songs[i] = song; else songs.push(song);

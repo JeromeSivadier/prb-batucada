@@ -18,8 +18,8 @@ Android d'abord, hors connexion, tout en local, aucune dépendance externe, budg
   validation case par case, choix de l'instrument par ligne, écoute immédiate, enregistrement sur le téléphone.
   Partir d'une grille vierge est aussi possible.
 - **Signes** : répertoire des signes et quiz « quel break annonce ce signe ? », photo du geste possible pour chaque break.
-- **Sons** : tout est synthétisé (Web Audio). Chaque frappe de chaque instrument peut être remplacée par un son
-  importé ou enregistré au micro (fonction admin), stocké sur le téléphone.
+- **Sons** : tout est synthétisé (Web Audio). On peut enregistrer ou importer un minimum de sons par instrument
+  (`RECORD` dans `instruments.js`) ; les autres frappes en sont déduites (`DERIVE` dans `audio.js`).
 - **Données** : sauvegarde et restauration en JSON. Les morceaux du Drive sont en lecture seule ; « Créer une copie perso »
   permet de modifier une grille.
 
@@ -78,7 +78,14 @@ puis ouvrir `http://localhost:3000` sur le téléphone.
 ## Publier une mise à jour
 
 GitHub Pages sert la racine de la branche `main`. À chaque version, changer `CACHE` dans `sw.js`
-(`prb-v7`, puis `prb-v8`…) : sans cela, les téléphones gardent l'ancienne version en cache.
+(`prb-v10`, puis `prb-v11`…) : sans cela, les téléphones gardent l'ancienne version en cache.
+
+## v10 : ternaire, sons et tempos
+
+- Nago : premier appui de chaque temps marqué, croches suivantes allégées, surdos plus courts ; le métronome bat le ternaire.
+- Djembé fusionné avec la timba. Sons à enregistrer réduits au minimum, le reste est déduit.
+- Tempos : Funk 80, Swing 150, Ayo 150. Décompte désactivé par défaut.
+- Zoukaé : caisses de la tourne (base et avancé) et break à nommer.
 
 ## v7 : Nago et Samba
 

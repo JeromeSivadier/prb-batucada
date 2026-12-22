@@ -231,7 +231,7 @@ async function boot() {
   $('nav.tabs').innerHTML = [['accueil', 'Morceaux', ICONS.songs], ['scanner', 'Scanner', ICONS.scan], ['signes', 'Signes', ICONS.signs], ['reglages', 'Réglages', ICONS.settings]]
     .map(([to, l, i]) => `<button data-act="go" data-to="${to}">${i}<span>${l}</span></button>`).join('');
   await loadAll();
-  for (const i of INSTRUMENTS) { const v = settings.get('vol:' + i.id); if (v != null) try { setInstrumentVolume(i.id, v); } catch { /* audio pas encore autorisé */ } }
+  for (const i of INSTRUMENTS.filter(i => i.id !== 'surdo')) { const v = settings.get('vol:' + i.id); if (v != null) try { setInstrumentVolume(i.id, v); } catch { /* audio pas encore autorisé */ } }
   const h = window.claude?.hot;
   h?.snapshot?.(() => ({ hash: location.hash }));
   const startHash = h?.data?.hash;

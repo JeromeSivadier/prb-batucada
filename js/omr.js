@@ -285,7 +285,7 @@ export function rowToPattern(row, family) {
     if (family === 'surdo') return k;                 // ■ pleine, ● légère, ✕ étouffée
     if (family === 'tamborim') return k === 'o' ? 'o' : 'x';
     if (family === 'chocalho') return 'o';
-    if (k === 's') return family === 'djembe' ? 's' : 'o';
+    if (k === 's') return family === 'timba' ? 's' : 'o';
     return k;
   }).join('')).join(' ');
 }

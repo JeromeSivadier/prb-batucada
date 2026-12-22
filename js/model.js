@@ -87,6 +87,23 @@ export function selectVoices(part, level = 'base') {
 export const findPart = (song, id) => song.parts.find(p => p.id === id);
 export const tourneOf = song => song.parts.find(p => p.kind === 'tourne' && p.voices.length) || song.parts.find(p => p.kind === 'tourne');
 
+// Ternaire : sans relief, un flot continu de croches régulières s'entend « deux par deux ».
+// On appuie donc la première croche de chaque temps, on allège les deux autres,
+// et on raccourcit la résonance des surdos pour qu'elle ne couvre pas la croche suivante.
+const TERNARY_GAIN = {
+  caixa: [1.2, 0.35, 0.55],
+  chocalho: [1.2, 0.35, 0.55],
+  timba: [1.15, 0.6, 0.75],
+  tamborim: [1.1, 0.8, 0.85],
+};
+function ternaryFeel(inst, i, k) {
+  if (k % 3) return {};
+  const pos = Math.floor((i * 3) / k);
+  if (inst.startsWith('surdo')) return { gain: pos === 0 ? 1.1 : 0.8, ring: 0.35 };
+  const g = TERNARY_GAIN[inst];
+  return g ? { gain: g[pos] } : {};
+}
+
 // Compile une partie en événements { t (en temps depuis le début du segment), inst, stroke, voice }.
 // opts: { level, repeats, loop (boucler les voix courtes), range: [debut, fin] en temps, song, covered }
 export function compilePart(song, part, opts = {}) {
@@ -110,7 +127,7 @@ export function compilePart(song, part, opts = {}) {
       const beat = beats[idx % n];
       const k = beat.length;
       beat.forEach((st, i) => {
-        if (st !== '.' && st !== '-') events.push({ t: t - from + i / k, inst: v.inst, stroke: st, voice: v.id });
+        if (st !== '.' && st !== '-') events.push({ t: t - from + i / k, inst: v.inst, stroke: st, voice: v.id, ...(song?.subdivision === 3 ? ternaryFeel(v.inst, i, k) : {}) });
       });
     }
   };

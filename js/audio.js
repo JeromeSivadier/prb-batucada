@@ -1,12 +1,13 @@
 // Moteur audio : synthèse des frappes (Web Audio, aucun fichier son requis),
 // remplacement par des samples enregistrés ou importés, et séquenceur à anticipation.
 
-import { instrument, GROUPS } from './instruments.js';
+import { instrument, GROUPS, RECORD } from './instruments.js';
 
 let ctx = null;
 let master, comp, noiseBuf;
 const instGain = new Map();
-const samples = new Map(); // clé "inst:stroke" | "inst:*" -> AudioBuffer
+const SURDOS = ['surdo-marc', 'surdo-contra', 'surdo-centre'];
+const samples = new Map(); // clé "inst:frappe" (frappes de RECORD) -> AudioBuffer
 
 export function audioCtx() {
   if (!ctx) {
@@ -38,6 +39,7 @@ function bus(inst) {
 export function setInstrumentVolume(inst, v) {
   audioCtx();
   bus(inst).gain.value = v;
+  if (SURDOS.includes(inst)) bus('surdo').gain.value = SURDOS.reduce((a, i) => a + bus(i).gain.value, 0) / SURDOS.length;
 }
 
 export function setSample(key, buffer) {
@@ -93,7 +95,7 @@ function noise(out, t, { type = 'bandpass', f = 3000, q = 1, peak = 1, attack = 
 const SURDO_F = { 'surdo-marc': 55, 'surdo-contra': 68, 'surdo-centre': 86, surdo: 66 };
 
 const SYNTH = {
-  surdo(out, t, st, v, inst) {
+  surdo(out, t, st, v, inst, ring = 1) {
     const f = SURDO_F[inst] || 66;
     if (st === 'x' || st === 'X') {
       tone(out, t, { f0: f * 2, f1: f, sweep: 0.03, peak: v, decay: 0.09 });
@@ -101,7 +103,7 @@ const SYNTH = {
       return;
     }
     const soft = st === 'o' || st === 'g';
-    tone(out, t, { f0: f * 2.4, f1: f, sweep: 0.06, peak: v * (soft ? 0.6 : 1), decay: soft ? 0.45 : 0.9 });
+    tone(out, t, { f0: f * 2.4, f1: f, sweep: 0.06, peak: v * (soft ? 0.6 : 1), decay: (soft ? 0.45 : 0.9) * ring });
     tone(out, t, { f0: f * 3.1, f1: f * 1.5, sweep: 0.05, peak: v * 0.15, decay: 0.2 });
     noise(out, t, { type: 'lowpass', f: 1400, peak: v * 0.35, decay: 0.025 });
   },
@@ -139,8 +141,8 @@ const SYNTH = {
   chocalho(out, t, st, v) {
     noise(out, t, { type: 'highpass', f: 5500, q: 0.7, peak: v * 0.55, attack: 0.008, decay: 0.07 });
   },
-  timba(out, t, st, v) { SYNTH.djembe(out, t, st, v); },
-  djembe(out, t, st, v) {
+  timba(out, t, st, v) {
+    if (st === 'f') { SYNTH.timba(out, t - 0.028, 'g', v * 0.4); st = 'O'; }
     if (st === 's' || st === 'S') {
       tone(out, t, { f0: 160, f1: 85, sweep: 0.05, peak: v, decay: 0.35 });
     } else if (st === 'x' || st === 'X') {
@@ -173,34 +175,89 @@ function velocity(st) {
   return 0.75;
 }
 
-function playSample(out, t, key, v) {
+// Frappe absente -> son enregistré le plus proche, et transformation à lui appliquer.
+// rate : hauteur ; decay : durée en s ; lp / hp : filtre passe-bas / passe-haut en Hz.
+const DERIVE = {
+  surdo: { x: [['s', { decay: 0.09, lp: 700 }]], o: [['s', { gain: 0.8, decay: 0.45 }]] },
+  caixa: { x: [['o', { rate: 1.25, hp: 1200 }]], o: [['x', { rate: 0.85 }]], b: [['x', { decay: 0.05, hp: 1500 }], ['o', { rate: 1.4, decay: 0.05, hp: 2000 }]] },
+  repique: { x: [['o', { rate: 1.5, decay: 0.12 }]], o: [['x', { rate: 0.7 }]] },
+  tamborim: { o: [['x', { gain: 0.8, decay: 0.06 }]] },
+  agogo: { l: [['h', { rate: 0.67 }]], h: [['l', { rate: 1.5 }]] },
+  chocalho: { x: [['o', {}]] },
+  timba: {
+    s: [['o', { rate: 0.5, lp: 900 }], ['x', { rate: 0.35, lp: 700 }]],
+    o: [['x', { rate: 0.65 }], ['s', { rate: 2, decay: 0.18 }]],
+    x: [['o', { rate: 1.6, decay: 0.08, hp: 500 }], ['s', { rate: 3, decay: 0.07, hp: 500 }]],
+  },
+};
+
+// Accents, notes fantômes et flas ne sont jamais des sons à part : seule la force de frappe change.
+const plain = (fam, st) => {
+  const s = st.toLowerCase();
+  if (s === 'g' || s === 'f') return RECORD[fam]?.some(([k]) => k === 'o') ? 'o' : RECORD[fam]?.[0][0];
+  if (RECORD[fam]?.some(([k]) => k === s) || DERIVE[fam]?.[s]) return s;
+  return RECORD[fam]?.[0][0];
+};
+
+function findSample(inst, fam, st) {
+  const s = plain(fam, st);
+  if (samples.has(`${inst}:${s}`)) return [samples.get(`${inst}:${s}`), {}];
+  for (const [src, fx] of DERIVE[fam]?.[s] || []) {
+    if (samples.has(`${inst}:${src}`)) return [samples.get(`${inst}:${src}`), fx];
+  }
+  return null;
+}
+
+function playSample(out, t, buffer, v, { gain = 1, rate = 1, decay = 0, lp = 0, hp = 0 } = {}) {
+  t = Math.max(t, ctx.currentTime);
   const s = ctx.createBufferSource();
-  s.buffer = samples.get(key);
+  s.buffer = buffer;
+  s.playbackRate.value = rate;
+  let node = s;
+  for (const [type, f] of [['lowpass', lp], ['highpass', hp]]) {
+    if (!f) continue;
+    const flt = ctx.createBiquadFilter();
+    flt.type = type;
+    flt.frequency.value = f;
+    node = node.connect(flt);
+  }
   const g = ctx.createGain();
-  g.gain.value = v;
-  s.connect(g).connect(out);
+  g.gain.setValueAtTime(v * gain, t);
+  if (decay) g.gain.setTargetAtTime(0.0001, t + decay * 0.3, decay * 0.25);
+  node.connect(g).connect(out);
   s.start(t);
+  if (decay) s.stop(t + decay * 2);
 }
 
 // Joue une frappe à l'instant t (temps du contexte audio).
-export function hit(inst, stroke, t, gainMul = 1) {
+// ring : part de la résonance gardée par les surdos (1 = entière).
+export function hit(inst, stroke, t, gainMul = 1, ring = 1) {
   audioCtx();
   if (stroke === '.' || stroke === '-') return;
   const v = velocity(stroke) * gainMul;
   const out = bus(inst);
   if (GROUP_SOUND[inst]) {
-    for (const [i, m] of GROUP_SOUND[inst]) hitInto(out, i, stroke, t, v * m);
+    for (const [i, m] of GROUP_SOUND[inst]) hitInto(out, i, stroke, t, v * m, ring);
     return;
   }
-  hitInto(out, inst, stroke, t, v);
+  hitInto(out, inst, stroke, t, v, ring);
 }
 
-function hitInto(out, inst, stroke, t, v) {
+function hitInto(out, inst, stroke, t, v, ring) {
   const fam = inst === 'click' ? 'click' : instrument(inst).family;
-  for (const key of [`${inst}:${stroke}`, `${inst}:*`, `${fam}:${stroke}`, `${fam}:*`]) {
-    if (samples.has(key)) return playSample(out, t, key, v);
+  // « Surdos » sans précision : les surdos enregistrés jouent ensemble.
+  const rec = inst === 'surdo' ? SURDOS.filter(i => samples.has(`${i}:s`)) : [inst];
+  const found = rec.map(i => findSample(i, fam, stroke)).filter(Boolean);
+  if (found.length) {
+    const m = v / Math.sqrt(found.length);
+    for (const [buf, fx] of found) {
+      const f = ring < 1 && !fx.decay ? { ...fx, decay: 0.9 * ring } : fx;
+      if (stroke === 'f') playSample(out, t - 0.028, buf, m * 0.4, f);
+      playSample(out, t, buf, m, f);
+    }
+    return;
   }
-  (SYNTH[fam] || SYNTH.caixa)(out, t, stroke, v * (SYNTH_LEVEL[fam] ?? 1), inst);
+  (SYNTH[fam] || SYNTH.caixa)(out, t, stroke, v * (SYNTH_LEVEL[fam] ?? 1), inst, ring);
 }
 
 export function preview(inst, stroke) {
@@ -218,6 +275,7 @@ export class Engine {
     this.muted = new Set();
     this.solo = new Set();
     this.metronome = false;
+    this.subdivision = 4; // 3 : le métronome fait aussi entendre les croches du ternaire
     this.playing = false;
     this.segments = []; // segments planifiés : { seg, startBeat }
     this.onEnd = null;
@@ -294,7 +352,7 @@ export class Engine {
         const e = evs[this.current.idx];
         const t = this.timeOf(startBeat + e.t);
         if (t > horizon) break;
-        if (t >= ctx.currentTime - 0.05 && this.audible(e.voice, e.inst)) hit(e.inst, e.stroke, t);
+        if (t >= ctx.currentTime - 0.05 && this.audible(e.voice, e.inst)) hit(e.inst, e.stroke, t, e.gain, e.ring);
         this.current.idx++;
       }
       if (this.current.idx < evs.length) break;
@@ -305,7 +363,10 @@ export class Engine {
     if (this.metronome) {
       const bEnd = Math.floor(this.beatAt(horizon));
       for (let b = Math.max(this.lastMetro + 1, Math.ceil(this.beatAt(ctx.currentTime))); b <= bEnd; b++) {
-        if (b < this.cursorBeat) hit('click', b % 4 === 0 ? 'O' : 'o', this.timeOf(b));
+        if (b < this.cursorBeat) {
+          hit('click', b % 4 === 0 ? 'O' : 'o', this.timeOf(b));
+          if (this.subdivision === 3) for (const k of [1, 2]) hit('click', 'o', this.timeOf(b + k / 3), 0.35);
+        }
         this.lastMetro = b;
       }
     } else {

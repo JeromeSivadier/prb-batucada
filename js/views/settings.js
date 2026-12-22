@@ -2,7 +2,7 @@
 
 import { state, songs, me, saveSong, loadAll } from '../state.js';
 import { settings, db } from '../store.js';
-import { INSTRUMENTS, CYCLES, STROKES } from '../instruments.js';
+import { INSTRUMENTS, RECORD, sampleKey } from '../instruments.js';
 import { preview, setSample, hasSample, decode, audioCtx, setInstrumentVolume } from '../audio.js';
 import { esc, toast, toWav, $ } from '../ui.js';
 
@@ -22,9 +22,9 @@ export function settingsView() {
     </div>
 
     <h2 style="margin-top:24px">Sons des instruments</h2>
-    <p class="muted">Par défaut, l’appli synthétise chaque frappe. Tu peux remplacer n’importe quelle frappe par ton propre son${canRec ? ' (micro ou fichier)' : ' (fichier audio : WAV, MP3, OGG)'} ; il reste sur ce téléphone.</p>
+    <p class="muted">Par défaut, l’appli synthétise chaque frappe. Tu peux enregistrer les sons de base de tes instruments${canRec ? ' (micro ou fichier)' : ' (fichier audio : WAV, MP3, OGG)'} : accents, frappes étouffées, flas et notes fantômes en sont déduits. Tout reste sur ce téléphone.</p>
     ${canRec ? '' : '<div class="notice">Le micro n’est pas accessible dans cette fenêtre : l’enregistrement direct marche une fois l’appli installée sur le téléphone. L’import de fichier marche partout.</div>'}
-    <div class="list">${INSTRUMENTS.map(i => instRow(i, canRec)).join('')}</div>
+    <div class="list">${INSTRUMENTS.filter(i => i.id !== 'surdo').map(i => instRow(i, canRec)).join('')}</div>
 
     <h2>Mes données</h2>
     <p class="muted">${user.length} morceau(x) scanné(s) ou modifié(s) sur ce téléphone. Les morceaux du Drive restent la référence et ne sont jamais modifiés.</p>
@@ -39,13 +39,12 @@ export function settingsView() {
 }
 
 function instRow(i, canRec) {
-  const strokes = (CYCLES[i.family] || []).filter(s => s !== '.');
   const vol = settings.get('vol:' + i.id, 1);
   return `<div><div class="inst-row"><b>${esc(i.name)}</b><input class="vol" type="range" min="0" max="1.5" step="0.05" value="${vol}" data-act="vol" data-inst="${i.id}" aria-label="Volume ${esc(i.name)}"></div>
-    <div class="strokes">${strokes.map(s => {
+    <div class="strokes">${RECORD[i.family].map(([s, label]) => {
       const key = `${i.id}:${s}`;
       const custom = hasSample(key);
-      return `<span class="row" style="gap:2px"><button class="btn ${custom ? 'custom' : ''}" data-act="prev" data-inst="${i.id}" data-s="${s}" title="${esc(STROKES[s].label)}">${esc(STROKES[s].label.split(' (')[0])}</button>
+      return `<span class="row" style="gap:2px"><button class="btn ${custom ? 'custom' : ''}" data-act="prev" data-inst="${i.id}" data-s="${s}" >${esc(label)}</button>
         <label class="btn ghost" title="Importer un son">⤒<input type="file" accept="audio/*" data-act="sample" data-key="${key}" hidden></label>
         ${canRec ? `<button class="btn ghost" data-act="rec" data-key="${key}" title="Enregistrer au micro">●</button>` : ''}
         ${custom ? `<button class="btn ghost" data-act="unsample" data-key="${key}" title="Revenir au son synthétisé">↺</button>` : ''}</span>`;
@@ -79,7 +78,8 @@ export async function onAction(act, el) {
     case 'prev': preview(el.dataset.inst, el.dataset.s); return true;
     case 'unsample':
       setSample(el.dataset.key, null);
-      await db.del('blobs', 'sample:' + el.dataset.key);
+      // supprime aussi les anciens enregistrements qui donnaient ce son
+      for (const [k] of await db.all('blobs')) if (k.startsWith('sample:') && sampleKey(k.slice(7)) === el.dataset.key) await db.del('blobs', k);
       return 'render';
     case 'rec': {
       if (rec) { rec.stop(); return true; }
