@@ -59,7 +59,7 @@ export async function onAction(act, el) {
     audioCtx();
     const { song, part } = quiz.q;
     let done = false;
-    engine.solo = new Set(); engine.muted = new Set(); engine.onEnd = null;
+    engine.muted = new Set(); engine.onEnd = null;
     engine.setTempo(song.tempo?.default || 120);
     engine.start({ next: () => { if (done) return null; done = true; const c = compilePart(song, part, {}); return { key: 'q', label: part.name, part, length: c.length, events: c.events }; } });
     return true;

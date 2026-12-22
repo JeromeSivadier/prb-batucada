@@ -273,7 +273,6 @@ export class Engine {
   constructor() {
     this.bpm = 120;
     this.muted = new Set();
-    this.solo = new Set();
     this.metronome = false;
     this.subdivision = 4; // 3 : le métronome fait aussi entendre les croches du ternaire
     this.playing = false;
@@ -296,7 +295,6 @@ export class Engine {
 
   audible(voiceId, inst) {
     const base = voiceId?.split('@')[0];
-    if (this.solo.size) return this.solo.has(base);
     return !this.muted.has(base) && !this.muted.has('inst:' + inst);
   }
 

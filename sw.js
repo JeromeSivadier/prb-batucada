@@ -1,5 +1,5 @@
 // Service worker : tout est mis en cache à l'installation, l'appli marche ensuite sans réseau.
-const CACHE = 'prb-v10';
+const CACHE = 'prb-v11';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/state.js', './js/store.js', './js/audio.js', './js/model.js', './js/songs.js',

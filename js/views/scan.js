@@ -204,7 +204,7 @@ export async function onAction(act, el) {
       const { song, part } = buildSong();
       song.subdivision = sc.sub;
       if (!part.voices.length) { toast('Aucune ligne à jouer'); return true; }
-      engine.solo = new Set(); engine.muted = new Set();
+      engine.muted = new Set();
       engine.metronome = false;
       engine.setTempo(sc.tempo);
       engine.onEnd = null;

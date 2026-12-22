@@ -111,7 +111,7 @@ export function gridHTML(song, part) {
       const mine = concerns(v.inst, my);
       const off = isOff(v, voices);
       html += `<div class="voice ${mine ? 'mine' : ''} ${off ? 'off' : ''}"><div class="lab"><b title="${esc(v.label || inst.name)}">${esc(v.label || inst.name)}</b>
-        <span class="vbtns"><button data-act="mute" data-v="${esc(v.id)}" aria-pressed="${state.muted.has(v.id)}" aria-label="Couper">M</button><button data-act="solo" data-v="${esc(v.id)}" aria-pressed="${state.soloed.has(v.id)}" aria-label="Solo">S</button></span></div><div class="cells">`;
+        <span class="vbtns"><button data-act="mute" data-v="${esc(v.id)}" aria-pressed="${state.muted.has(v.id)}" title="Muet : couper cette ligne" aria-label="Muet : couper cette ligne">Muet</button><button data-act="solo" data-v="${esc(v.id)}" aria-pressed="${state.soloed.has(v.id)}" title="Solo : n’entendre que cette ligne" aria-label="Solo : n’entendre que cette ligne">Solo</button></span></div><div class="cells">`;
       const B = beatsOf[vi];
       const n = B.length;
       for (const bar of barIds) {
@@ -137,28 +137,27 @@ export function gridHTML(song, part) {
   return html;
 }
 
-function isOff(v, voices) {
-  const ids = audibleSets(voices);
-  if (ids.solo.size) return !ids.solo.has(v.id);
-  return ids.muted.has(v.id);
-}
+const isOff = (v, voices) => silentIn(voices).has(v.id);
 
-function audibleSets(voices) {
+// Lignes coupées dans une partie. « Muet » l'emporte toujours ; un « Solo » posé à la main
+// l'emporte sur « Mon pupitre seul » et « Sans moi ».
+function silentIn(voices, song = getSong(state.songId)) {
   const my = me().inst;
-  const mine = voices.filter(v => concerns(v.inst, my)).map(v => v.id);
-  const solo = new Set(state.soloed);
-  const muted = new Set(state.muted);
-  if (state.focus === 'moi') mine.forEach(id => solo.add(id));
-  if (state.focus === 'sans-moi') mine.forEach(id => muted.add(id));
-  return { solo, muted, mine };
+  const mine = v => concerns(v.inst, my);
+  let keep = v => state.focus === 'tous' || !my || (state.focus === 'moi' ? mine(v) : !mine(v));
+  // « Mon pupitre seul » dans une partie où il ne joue pas : silence voulu.
+  if (voices.some(v => state.soloed.has(v.id))) keep = v => state.soloed.has(v.id);
+  else {
+    // Solo posé dans une autre partie du morceau : on suit le même instrument s'il joue ici.
+    const insts = new Set(song.parts.flatMap(p => p.voices).filter(v => state.soloed.has(v.id)).map(v => v.inst));
+    if (voices.some(v => insts.has(v.inst))) keep = v => insts.has(v.inst);
+  }
+  return new Set(voices.filter(v => state.muted.has(v.id) || !keep(v)).map(v => v.id));
 }
 
 function applyMix() {
   const song = getSong(state.songId);
-  const all = song.parts.flatMap(p => p.voices);
-  const { solo, muted } = audibleSets(all);
-  engine.solo = solo;
-  engine.muted = muted;
+  engine.muted = new Set(song.parts.flatMap(p => [...silentIn(p.voices, song)]));
 }
 
 function buildConductor(song) {

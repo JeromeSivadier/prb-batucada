@@ -78,7 +78,11 @@ puis ouvrir `http://localhost:3000` sur le téléphone.
 ## Publier une mise à jour
 
 GitHub Pages sert la racine de la branche `main`. À chaque version, changer `CACHE` dans `sw.js`
-(`prb-v10`, puis `prb-v11`…) : sans cela, les téléphones gardent l'ancienne version en cache.
+(`prb-v11`, puis `prb-v12`…) : sans cela, les téléphones gardent l'ancienne version en cache.
+
+## v11 : Muet et Solo
+
+- Les boutons M et S s'appellent « Muet » et « Solo », et marchent aussi avec « Mon pupitre seul » et « Sans moi ».
 
 ## v10 : ternaire, sons et tempos
 
