@@ -123,8 +123,9 @@ nav.tabs button[aria-current=page] { color: #fff; box-shadow: inset 0 3px 0 var(
 .c.k-x, .c.k-X { font-size: 13px }
 .c.acc::after { content: '>'; position: absolute; top: 1px; font-size: 9px; color: var(--red2) }
 .vbtns { display: flex; gap: 4px }
-.vbtns button { font-size: 11px; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 2px 4px; min-height: 28px; flex: 1 1 0; min-width: 0 }
+.vbtns button { font-size: 11px; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 2px 6px; min-height: 28px; min-width: 32px }
 .vbtns button[aria-pressed=true] { background: var(--on); color: var(--bg) }
+.legend { font-size: 12px; color: var(--mute); margin: -6px 0 14px }
 
 /* éditeur */
 .editor .c { cursor: pointer; min-height: 40px }

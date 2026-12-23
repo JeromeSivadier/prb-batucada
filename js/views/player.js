@@ -72,6 +72,7 @@ export function playerView() {
     <div class="callout" id="callout" hidden></div>
     <div id="partInfo">${partInfo(song, part)}</div>
     <div id="grid" class="${editable ? 'editor' : ''}">${gridHTML(song, part)}</div>
+    <p class="legend"><b>M</b> muet : coupe la ligne · <b>S</b> solo : n’entendre qu’elle</p>
     ${song.origin !== 'drive' ? `<div class="row" style="margin:16px 0"><button class="btn" data-act="edit" aria-pressed="${state.editing}">${state.editing ? 'Terminer la modification' : 'Modifier la grille'}</button></div>` : `<p class="small muted" style="margin:16px 0">Morceau de référence (Drive) en lecture seule. Pour le modifier, crée une copie perso depuis la fiche du morceau.</p>`}
     ${editable ? `<div class="notice">Touche une case pour changer la frappe. Les symboles suivent la famille de l’instrument : ${esc(Object.entries(STROKES).filter(([k]) => k !== '.').map(([k, v]) => `${GLYPH[k] || k} ${v.label}`).join(' · '))}.</div>` : ''}
   </div>`;
@@ -111,7 +112,7 @@ export function gridHTML(song, part) {
       const mine = concerns(v.inst, my);
       const off = isOff(v, voices);
       html += `<div class="voice ${mine ? 'mine' : ''} ${off ? 'off' : ''}"><div class="lab"><b title="${esc(v.label || inst.name)}">${esc(v.label || inst.name)}</b>
-        <span class="vbtns"><button data-act="mute" data-v="${esc(v.id)}" aria-pressed="${state.muted.has(v.id)}" title="Muet : couper cette ligne" aria-label="Muet : couper cette ligne">Muet</button><button data-act="solo" data-v="${esc(v.id)}" aria-pressed="${state.soloed.has(v.id)}" title="Solo : n’entendre que cette ligne" aria-label="Solo : n’entendre que cette ligne">Solo</button></span></div><div class="cells">`;
+        <span class="vbtns"><button data-act="mute" data-v="${esc(v.id)}" aria-pressed="${state.muted.has(v.id)}" title="Muet : couper cette ligne" aria-label="Muet : couper cette ligne">M</button><button data-act="solo" data-v="${esc(v.id)}" aria-pressed="${state.soloed.has(v.id)}" title="Solo : n’entendre que cette ligne" aria-label="Solo : n’entendre que cette ligne">S</button></span></div><div class="cells">`;
       const B = beatsOf[vi];
       const n = B.length;
       for (const bar of barIds) {
