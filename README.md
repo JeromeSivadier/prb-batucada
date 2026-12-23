@@ -75,6 +75,10 @@ Après la première ouverture, l'appli fonctionne hors connexion.
 En local, téléphone branché en USB : `npx serve .` sur le PC, `adb reverse tcp:3000 tcp:3000`,
 puis ouvrir `http://localhost:3000` sur le téléphone.
 
+## Version minifiée
+
+`npm install` puis `npm run build` fabrique `dist/` : un seul fichier JS et un seul CSS, minifiés, avec un nom de cache calculé tout seul. À chaque push sur `main`, GitHub Actions refait ce build et le pousse sur la branche `gh-pages`. Pour que le site serve cette version : Settings > Pages > branche `gh-pages`, dossier `/ (root)`. Tant que le site est servi depuis `main`, il faut encore changer `CACHE` dans `sw.js` à la main.
+
 ## Publier une mise à jour
 
 GitHub Pages sert la racine de la branche `main`. À chaque version, changer `CACHE` dans `sw.js`
