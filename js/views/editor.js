@@ -156,7 +156,8 @@ function inner() {
   </div></div>
   <div class="wrap">
     <div class="ed-parts">${s.parts.map(q => `<button class="btn sm ${q.kind === 'tourne' ? '' : 'ghost'}" data-act="ed-part" data-id="${q.id}" aria-pressed="${q.id === p.id}">${esc(q.name)}</button>`).join('')}
-      <button class="btn sm ghost" data-act="ed-newpart">+ Partie</button></div>
+    </div>
+    <div class="row ed-new"><button class="btn sm red" data-act="ed-newpart" data-kind="break">+ Break</button><button class="btn sm" data-act="ed-newpart" data-kind="">+ Autre partie</button></div>
     <div class="ed-parthead"><h2>${esc(KINDS[p.kind] || '')}${p.name !== KINDS[p.kind] ? ' · ' + esc(p.name) : ''}</h2>
       <button class="btn sm ghost" data-act="ed-partinfo">Infos de la partie</button></div>
     ${p.voices.map(q => (q === v ? openVoice(q) : closedVoice(q))).join('')}
@@ -441,11 +442,24 @@ function voiceDialog() {
   });
 }
 
-function partDialog(isNew) {
-  const p = isNew ? { kind: 'break', name: '' } : part();
+// Type proposé pour « + Autre partie » : la première qui manque au morceau.
+const missingKind = () => ['intro', 'fin', 'arret'].find(k => !ed.song.parts.some(p => p.kind === k)) || 'arret';
+
+// Nom par défaut : « Break », puis « Break 2 », « Break 3 »…
+function freeName(kind) {
+  const names = new Set(ed.song.parts.map(p => p.name));
+  let n = 1, name = KINDS[kind];
+  while (names.has(name)) name = `${KINDS[kind]} ${++n}`;
+  return name;
+}
+
+export const addPart = kind => partDialog(true, kind || missingKind());
+
+function partDialog(isNew, kind) {
+  const p = isNew ? { kind, name: '' } : part();
   const ps = ed.song.parts, i = ps.indexOf(p);
   const move = d => () => change(() => { ps.splice(i, 1); ps.splice(i + d, 0, p); });
-  form(`<h2>${isNew ? 'Nouvelle partie' : 'Infos de la partie'}</h2>
+  form(`<h2>${isNew ? (kind === 'break' ? 'Nouveau break' : 'Nouvelle partie') : 'Infos de la partie'}</h2>
     <label class="field">Type<select id="pKind">${kindOptions(p.kind)}</select></label>
     <label class="field" style="margin-top:10px">Nom<input type="text" id="pName" value="${esc(p.name)}" placeholder="ex. Break point"></label>
     <label class="field" style="margin-top:10px">Signe du mestre<input type="text" id="pSign" value="${esc(p.sign?.text || '')}" placeholder="ex. poing fermé"></label>
@@ -468,7 +482,7 @@ function partDialog(isNew) {
         ps.push(t);
       }
       t.kind = q('pKind').value;
-      t.name = q('pName').value.trim() || KINDS[t.kind];
+      t.name = q('pName').value.trim() || (isNew ? freeName(t.kind) : KINDS[t.kind]);
       const sign = q('pSign').value.trim();
       if (sign) t.sign = { ...t.sign, text: sign }; else delete t.sign;
       if (q('pPartial').checked) t.partial = true; else delete t.partial;
@@ -562,7 +576,7 @@ export async function onAction(act, el) {
       if (on) start();
       return true;
     }
-    case 'ed-newpart': partDialog(true); return true;
+    case 'ed-newpart': addPart(el.dataset.kind); return true;
     case 'ed-partinfo': partDialog(false); return true;
     case 'ed-voice': selectVoice(el.dataset.id); mix(); draw(); $('.ed-voice.open')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return true;
     case 'ed-voiceinfo': voiceDialog(); return true;

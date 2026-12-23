@@ -12,6 +12,7 @@
 @media (max-width: 599px) { #edSaved { position: absolute; clip-path: inset(50%); width: 1px } }
 .ed-parts { display: flex; gap: 6px; overflow-x: auto; padding: 12px 0 8px; scrollbar-width: none }
 .ed-parts .btn { flex: none }
+.ed-new { margin: 0 0 14px }
 .ed-parthead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px }
 .ed-parthead h2 { margin: 0 }
 .ed-add { margin: 12px 0 24px }

@@ -51,6 +51,7 @@ async function route() {
   if (updateReady) { location.reload(); return; }
   render();
   window.scrollTo(0, 0);
+  if (view === 'editeur' && state.addPart !== null) { const k = state.addPart; state.addPart = null; if (getSong(songId)) editor.addPart(k); }
 }
 
 function render() {
@@ -120,18 +121,18 @@ function songView() {
     const bars = p.voices.length ? Math.ceil(partLength(p, vs) / (s.beatsPerBar || 4)) : 0;
     const mine = m.inst && p.voices.some(v => concerns(v.inst, m.inst));
     const insts = [...new Set(p.voices.map(v => instrument(v.inst).short || instrument(v.inst).name))].join(', ');
-    return `<button class="part kind-${p.kind}" data-act="go" data-to="lecteur--${s.id}--${p.id}" ${p.voices.length ? '' : 'disabled'}>
+    return `<button class="part kind-${p.kind}" data-act="go" data-to="${p.voices.length ? 'lecteur' : 'editeur'}--${s.id}--${p.id}">
       <span class="k">${esc(KINDS[p.kind] || p.kind)}</span>
       <span><b>${esc(p.name)}</b>${mine ? ' <span class="chip red">ta partie</span>' : ''}${p.partial ? ' <span class="chip">partiel</span>' : ''}<br>
-        <span class="small muted">${p.voices.length ? `${bars} mesure${bars > 1 ? 's' : ''} · ${esc(insts)}` : 'grille à scanner'}${p.confidence === 'approx' || p.voices.some(v => v.confidence === 'approx') ? ' · à vérifier' : ''}</span>
+        <span class="small muted">${p.voices.length ? `${bars} mesure${bars > 1 ? 's' : ''} · ${esc(insts)}` : 'grille à écrire'}${p.confidence === 'approx' || p.voices.some(v => v.confidence === 'approx') ? ' · à vérifier' : ''}</span>
         ${p.sign ? '<br>' + signHTML(p.sign, signPhoto(s.id, p.id)) : ''}</span>
-      <span aria-hidden="true">${p.voices.length ? '▶' : ''}</span></button>`;
+      <span aria-hidden="true">${p.voices.length ? '▶' : '✎'}</span></button>`;
   }).join('');
   const srcs = s.folder ? `<a href="${driveFolder(s.folder)}" target="_blank" rel="noopener">Dossier Drive du morceau</a>` : '';
   return `<div class="wrap songview">
     <div style="margin-top:12px"><button class="btn ghost sm" data-act="go" data-to="accueil">← Morceaux</button></div>
     <h1 style="margin-top:8px">${esc(s.name)}</h1>
-    <div class="row small muted">${esc(s.style || '')} · ${s.subdivision === 3 ? 'ternaire (3 par temps)' : 'binaire (4 par temps)'} · tempo de référence ${s.tempo?.default || '?'} bpm${s.tempoGuess ? ' (estimé, à confirmer)' : ''}</div>
+    <div class="row small muted">${s.style ? esc(s.style) + ' · ' : ''}${s.subdivision === 3 ? 'ternaire (3 par temps)' : 'binaire (4 par temps)'} · tempo de référence ${s.tempo?.default || '?'} bpm${s.tempoGuess ? ' (estimé, à confirmer)' : ''}</div>
     ${s.notes ? `<p class="muted" style="margin-top:8px">${esc(s.notes)}</p>` : ''}
     ${playable ? `<div class="row" style="margin:14px 0">
       <button class="btn red" data-act="playmode" data-mode="complet">▶ Morceau complet</button>
@@ -142,6 +143,8 @@ function songView() {
     <h2 style="margin-top:20px">Déroulement</h2>
     <p class="small muted">Intro et break de fin fixes. Entre les deux, le mestre enchaîne les breaks au signe, et on revient toujours à la tourne.</p>
     <div class="parts">${parts}</div>
+    <div class="row" style="margin:-8px 0 20px"><button class="btn red" data-act="addpart" data-kind="break">+ Ajouter un break</button>
+      <button class="btn" data-act="addpart" data-kind="">+ Intro, arrêt ou fin</button></div>
     <div class="row" style="margin-bottom:28px">${srcs}
       ${isRef(s) ? (playable ? '<button class="btn sm" data-act="copy">Créer une copie perso</button>' : '') : '<button class="btn sm" data-act="rename">Renommer</button><button class="btn sm ghost" data-act="delsong">Supprimer de ce téléphone</button>'}
       <button class="btn sm" data-act="scanfor">Scanner une partie pour ce morceau</button>
@@ -218,6 +221,7 @@ document.addEventListener('click', async ev => {
     state.scanFor = s.id;
     return go('scanner');
   }
+  if (act === 'addpart') { state.addPart = el.dataset.kind; return go(`editeur--${state.songId}`); }
   if (act === 'newsong') return editor.newSongDialog(go);
   if (act === 'exportsong') {
     const s = getSong(state.songId);
