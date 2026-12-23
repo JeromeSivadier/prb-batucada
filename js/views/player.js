@@ -4,7 +4,7 @@
 import { state, getSong, me, signPhoto, setSignPhoto } from '../state.js';
 import { settings } from '../store.js';
 import { engine, audioCtx } from '../audio.js';
-import { voiceBeats, selectVoices, partLength, KINDS, findPart, tourneOf } from '../model.js';
+import { voiceBeats, voiceNames, selectVoices, partLength, KINDS, findPart, tourneOf } from '../model.js';
 import { instrument, concerns, STROKES, GLYPH } from '../instruments.js';
 import { loopConductor, planConductor, mestreConductor } from '../conductor.js';
 import { esc, ICONS, signHTML, toast, $, $$ } from '../ui.js';
@@ -85,9 +85,13 @@ function partInfo(song, part) {
     ${photo ? '<button class="btn sm ghost" data-act="signphoto-del">Retirer la photo</button>' : ''}</div>` : '';
   const warn = part.confidence === 'approx' || part.voices.some(v => v.confidence === 'approx')
     ? '<div class="notice">Retranscription approximative (photo difficile à lire) : vérifie à l’oreille avec l’enregistrement du Drive.</div>' : '';
+  // Information de la partition que le nom normalisé ne dit plus.
+  const names = voiceNames(part);
+  const two = [...new Set(part.voices.filter(v => v.inst.startsWith('surdo') && /doubl|doble/i.test(v.label || '')).map(v => names.get(v.id) + (v.level === 'avance' ? ' (avancé)' : '')))];
+  const mallets = two.length ? `<p class="small muted">À deux mailloches : ${esc(two.join(', '))}.</p>` : '';
   const notes = part.notes ? `<p class="small muted">${esc(part.notes)}</p>` : '';
   const partial = part.partial ? '<p class="small"><span class="chip red">Break partiel</span> les pupitres absents de la grille continuent la tourne.</p>' : '';
-  return `<h2 style="margin-top:14px">${esc(KINDS[part.kind] || '')}${part.kind !== 'tourne' ? ' · ' + esc(part.name) : ''}</h2>${sign}${partial}${warn}${notes}`;
+  return `<h2 style="margin-top:14px">${esc(KINDS[part.kind] || '')}${part.kind !== 'tourne' ? ' · ' + esc(part.name) : ''}</h2>${sign}${partial}${warn}${mallets}${notes}`;
 }
 
 export function gridHTML(song, part) {
@@ -100,6 +104,7 @@ export function gridHTML(song, part) {
   const perSys = window.innerWidth >= 1800 ? 4 : window.innerWidth >= 760 ? 2 : 1;
   const bars = Math.ceil(L / bpb);
   const my = me().inst;
+  const names = voiceNames(part);
   const beatsOf = voices.map(v => voiceBeats(v));
   cellIdx = voices.map(() => []);
   let html = '';
@@ -110,7 +115,7 @@ export function gridHTML(song, part) {
       const inst = instrument(v.inst);
       const mine = concerns(v.inst, my);
       const off = isOff(v, voices);
-      html += `<div class="voice ${mine ? 'mine' : ''} ${off ? 'off' : ''}"><div class="lab"><b title="${esc(v.label || inst.name)}">${esc(v.label || inst.name)}</b>
+      html += `<div class="voice ${mine ? 'mine' : ''} ${off ? 'off' : ''}"><div class="lab"><b title="${esc(names.get(v.id))}">${esc(names.get(v.id)).replace(' (', ' <small>(').replace(/\)$/, ')</small>')}</b>
         <span class="vbtns"><button data-act="mute" data-v="${esc(v.id)}" aria-pressed="${state.muted.has(v.id)}" title="Muet : couper cette ligne" aria-label="Muet : couper cette ligne">M</button><button data-act="solo" data-v="${esc(v.id)}" aria-pressed="${state.soloed.has(v.id)}" title="Solo : n’entendre que cette ligne" aria-label="Solo : n’entendre que cette ligne">S</button></span></div><div class="cells">`;
       const B = beatsOf[vi];
       const n = B.length;

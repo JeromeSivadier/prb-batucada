@@ -4,7 +4,7 @@
 
 import { state, getSong, saveSong, me } from '../state.js';
 import { engine, audioCtx, preview, instrumentVolume } from '../audio.js';
-import { parseBeats, beatsToPattern, voiceBeats, compilePart, partLength, tourneOf, KINDS, uid, duoOf, mergeDuo, splitDuo } from '../model.js';
+import { parseBeats, beatsToPattern, voiceBeats, voiceNames, compilePart, partLength, tourneOf, KINDS, uid, duoOf, mergeDuo, splitDuo } from '../model.js';
 import { INSTRUMENTS, GROUPS, instrument, CYCLES, STROKES, GLYPH, DUO, concerns } from '../instruments.js';
 import { esc, ICONS, toast, dialog, $, $$ } from '../ui.js';
 import { openAudioImport } from './audio-import.js';
@@ -108,7 +108,7 @@ function selectVoice(id) {
 const newPart = (kind, name) => ({ id: uid('p'), kind, name, voices: [] });
 
 function newVoice(inst, beats = 8) {
-  return { id: uid('v'), inst, label: instrument(inst).short || instrument(inst).name, pattern: emptyPattern(beats) };
+  return { id: uid('v'), inst, pattern: emptyPattern(beats) };
 }
 
 // Frappes proposées : celles de l'instrument, plus celles déjà écrites sur la ligne.
@@ -129,7 +129,7 @@ export function newSongDialog(go) {
       <label class="field">Tempo<input type="number" id="nsTempo" min="40" max="220" value="110"></label>
     </div>
     <p class="field-t">Instruments de la tourne</p>
-    <div class="ed-picks">${picks.map(i => `<label><input type="checkbox" value="${i}" ${['surdo-marc', 'caixa'].includes(i) ? 'checked' : ''}><span>${esc(instrument(i).short)}</span></label>`).join('')}</div>
+    <div class="ed-picks">${picks.map(i => `<label><input type="checkbox" value="${i}" ${['surdo-marc', 'caixa'].includes(i) ? 'checked' : ''}><span>${esc(instrument(i).name)}</span></label>`).join('')}</div>
     <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn ghost" id="nsNo">Annuler</button><button class="btn red" id="nsOk">Créer</button></div>`, d => {
     d.querySelector('#nsNo').onclick = () => d.close();
     d.querySelector('#nsOk').onclick = async () => {
@@ -139,7 +139,7 @@ export function newSongDialog(go) {
         id: uid('perso'), name: d.querySelector('#nsName').value.trim() || 'Nouveau morceau', style: '', subdivision: s, beatsPerBar: 4,
         tempo: { default: Math.max(40, Math.min(220, +d.querySelector('#nsTempo').value || 110)), min: 40, max: 220 },
         origin: 'perso', status: 'valide', createdAt: Date.now(),
-        parts: [{ id: uid('p'), kind: 'tourne', name: 'Tourne', voices: [...d.querySelectorAll('.ed-picks input:checked')].map(c => ({ id: uid('v'), inst: c.value, label: instrument(c.value).short, pattern: beatsToPattern(blank.map(b => b.split(''))) })) }],
+        parts: [{ id: uid('p'), kind: 'tourne', name: 'Tourne', voices: [...d.querySelectorAll('.ed-picks input:checked')].map(c => ({ id: uid('v'), inst: c.value, pattern: beatsToPattern(blank.map(b => b.split(''))) })) }],
       };
       await saveSong(song);
       d.close();
@@ -192,7 +192,7 @@ function inner() {
 
 const MIC = '<svg class="ed-mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>';
 const levelChip = v => (v.level ? `<span class="chip">${v.level === 'avance' ? 'avancé' : 'base'}</span>` : '');
-const nameOf = v => esc(v.label || instrument(v.inst).name);
+const nameOf = v => esc(voiceNames(part()).get(v.id) || instrument(v.inst).name);
 
 function closedVoice(v) {
   const beats = voiceBeats(v);
@@ -463,7 +463,7 @@ export function duoDialog() {
     const sign = q('dSign').value.trim();
     if (sign) t.sign = { text: sign };
     const blank = emptyPattern(+q('dLen').value * perBar());
-    t.voices = [['graves', 'Graves'], ['aigus', 'Aigus']].map(([inst, label]) => ({ id: uid('v'), inst, label, pattern: blank }));
+    t.voices = ['graves', 'aigus'].map(inst => ({ id: uid('v'), inst, pattern: blank }));
     change(() => { ed.song.parts.push(t); if (ed.song.order?.length) ed.song.order.push(t.id); selectPart(t.id); });
   };
   form(`<h2>Break poum / tchac</h2><p class="muted">Deux sons seulement. Poum : surdos et basse de la timba. Tchac : les aigus.</p>
@@ -485,7 +485,7 @@ function voiceDialog() {
   const move = d => () => change(() => { vs.splice(i, 1); vs.splice(i + d, 0, v); });
   form(`<h2>${nameOf(v)}</h2>
     <label class="field">Instrument<select id="vInst">${instOptions(v.inst)}</select></label>
-    <label class="field" style="margin-top:10px">Nom affiché<input type="text" id="vLabel" value="${esc(v.label || '')}"></label>
+    ${v.label ? `<p class="small muted" style="margin:6px 0 0">Écrit sur la partition : « ${esc(v.label)} »</p>` : ''}
     <label class="field" style="margin-top:10px">Niveau<select id="vLevel"><option value="">Tous les niveaux</option><option value="base" ${v.level === 'base' ? 'selected' : ''}>Base</option><option value="avance" ${v.level === 'avance' ? 'selected' : ''}>Avancé</option></select></label>
     <div class="row" style="margin-top:14px">
       <button class="btn sm" data-x="twin">Créer la version ${v.level === 'avance' ? 'de base' : 'avancée'}</button>
@@ -495,10 +495,9 @@ function voiceDialog() {
       <button class="btn sm" data-x="down" ${i < vs.length - 1 ? '' : 'disabled'}>Descendre</button>
       <button class="btn sm ghost" data-x="del">Supprimer la ligne</button></div>${okRow()}`, q => {
     change(() => {
-      const inst = q('vInst').value, label = q('vLabel').value.trim();
-      const auto = label === (v.label || '') && inst !== v.inst;
+      const inst = q('vInst').value;
+      if (inst !== v.inst) delete v.label;
       v.inst = inst;
-      v.label = auto || !label ? instrument(inst).short || instrument(inst).name : label;
       if (q('vLevel').value) v.level = q('vLevel').value; else { delete v.level; delete v.slot; }
       selectVoice(v.id);
     });
@@ -507,7 +506,8 @@ function voiceDialog() {
       const other = v.level === 'avance' ? 'base' : 'avance';
       v.level ||= 'base';
       v.slot ||= v.id;
-      const c = { ...structuredClone(v), id: uid('v'), level: other, label: other === 'avance' ? `${v.label || instrument(v.inst).short} +` : (v.label || '').replace(/\s*\+$/, '') };
+      const c = { ...structuredClone(v), id: uid('v'), level: other };
+      delete c.label;
       vs.splice(i + 1, 0, c);
       selectVoice(c.id);
     }),
@@ -551,7 +551,7 @@ function partDialog(isNew, kind) {
         if (from === 'copy') t.voices = structuredClone(part().voices);
         else if (!from && src) {
           const seen = new Set();
-          t.voices = src.voices.filter(v => !seen.has(v.inst) && seen.add(v.inst)).map(v => ({ ...newVoice(v.inst, 8), label: (v.label || '').replace(/\s*\+$/, '') }));
+          t.voices = src.voices.filter(v => !seen.has(v.inst) && seen.add(v.inst)).map(v => newVoice(v.inst, 8));
         }
         const slots = new Map();
         t.voices.forEach(v => { v.id = uid('v'); if (v.slot) { if (!slots.has(v.slot)) slots.set(v.slot, uid('s')); v.slot = slots.get(v.slot); } });
@@ -615,7 +615,7 @@ function audioImport(asNew) {
   }
   openAudioImport({
     sub: sub(), perBar: perBar(), tempo: ed.song.tempo?.default, inst: v?.inst || 'caixa', target: v?.id,
-    lines: part().voices.map(x => ({ id: x.id, name: x.label || instrument(x.inst).name, inst: x.inst, main: mainStroke(x) })),
+    lines: part().voices.map(x => ({ id: x.id, name: voiceNames(part()).get(x.id) + (x.level === 'avance' ? ' (avancé)' : x.level ? ' (base)' : ''), inst: x.inst, main: mainStroke(x) })),
     // reçoit la grille validée ; la fenêtre reste ouverte pour traiter un autre passage du même enregistrement
     onInsert({ pattern, inst, level, replace, bpm }) {
       change(() => {
@@ -629,7 +629,6 @@ function audioImport(asNew) {
           // même instrument à l'autre niveau : les deux lignes deviennent des variantes l'une de l'autre
           const twin = part().voices.find(x => x.inst === inst && x.level !== level && (!x.slot || !part().voices.some(y => y.slot === x.slot && y.level === level)));
           if (twin) { twin.slot ||= twin.id; twin.level ||= level === 'base' ? 'avance' : 'base'; n.slot = twin.slot; }
-          if (level === 'avance') n.label += ' +';
         }
         part().voices.push(n);
         selectVoice(n.id);

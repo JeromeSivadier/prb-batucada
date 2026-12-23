@@ -121,7 +121,7 @@ function songView() {
     const vs = selectVoices(p, m.level);
     const bars = p.voices.length ? Math.ceil(partLength(p, vs) / (s.beatsPerBar || 4)) : 0;
     const mine = m.inst && p.voices.some(v => concerns(v.inst, m.inst));
-    const insts = [...new Set(p.voices.map(v => instrument(v.inst).short || instrument(v.inst).name))].join(', ');
+    const insts = [...new Set(p.voices.map(v => instrument(v.inst).name))].join(', ');
     return `<button class="part kind-${p.kind}" data-act="go" data-to="${p.voices.length ? 'lecteur' : 'editeur'}--${s.id}--${p.id}">
       <span class="k">${esc(KINDS[p.kind] || p.kind)}</span>
       <span><b>${esc(p.name)}</b>${mine ? ' <span class="chip red">ta partie</span>' : ''}${p.partial ? ' <span class="chip">partiel</span>' : ''}<br>

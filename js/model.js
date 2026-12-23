@@ -14,7 +14,7 @@
 //   voices: [Voice], notes, confidence: 'sure' | 'approx'
 // }
 // Voice {
-//   id, inst (id d'instrument ou de groupe), label, level: 'base' | 'avance' | undefined,
+//   id, inst (id d'instrument ou de groupe), label (texte de la partition, facultatif), level: 'base' | 'avance' | undefined,
 //   slot,                    // les voix de même slot sont des alternatives (niveaux)
 //   pattern: "s.s. x..o .ss. xs.o | ...",  // un mot par temps, un caractère par frappe
 //   seq: [{ label, pattern, times }]       // ou un enchaînement de phrases (ex. Nago tamborims)
@@ -23,6 +23,8 @@
 // Grille : chaque temps est un mot. Ses caractères se répartissent uniformément sur le temps,
 // donc "...." = 4 doubles croches, "..." = triolet, "oooooooo" = triples croches.
 // "-" = temps vide. "|" = barre de mesure (purement visuel).
+
+import { instrument } from './instruments.js';
 
 export const KINDS = {
   intro: 'Intro',
@@ -60,6 +62,21 @@ export function duoOf(part) {
 export function mergeDuo({ g, a }, perBar = 4) {
   const A = parseBeats(a.pattern);
   return beatsToPattern(parseBeats(g.pattern).map((b, i) => b.map((c, k) => (c === 's' ? (A[i][k] === 'x' ? '2' : 's') : A[i][k] === 'x' ? 'x' : '.'))), perBar);
+}
+
+// Nom affiché de chaque ligne d'une partie : celui de l'instrument dans les Réglages (ou Graves, Aigus, Tous),
+// quel que soit le libellé écrit sur la partition (gardé dans v.label à titre d'information).
+// Deux lignes différentes du même instrument sont numérotées ; les variantes base / avancé partagent leur numéro.
+export function voiceNames(part) {
+  const slots = {};
+  for (const v of part.voices) {
+    const l = (slots[v.inst] ||= []), k = v.slot || v.id;
+    if (!l.includes(k)) l.push(k);
+  }
+  return new Map(part.voices.map(v => {
+    const l = slots[v.inst], name = instrument(v.inst).name;
+    return [v.id, l.length > 1 ? `${name.replace(/\s*\(.*\)/, '')} ${l.indexOf(v.slot || v.id) + 1}` : name];
+  }));
 }
 
 export function voiceBeats(v) {
@@ -208,8 +225,8 @@ export function validateSong(s) {
   if (!s.parts?.length) errs.push('Aucune partie');
   s.parts?.forEach(p => p.voices.forEach(v => {
     const beats = voiceBeats(v);
-    if (!beats.length) errs.push(`${p.name} / ${v.label || v.inst} : grille vide`);
-    beats.forEach((b, i) => b.forEach(c => { if (!/[.sSoOxXbfghl]/.test(c)) errs.push(`${p.name} / ${v.label || v.inst} temps ${i + 1} : symbole « ${c} » inconnu`); }));
+    if (!beats.length) errs.push(`${p.name} / ${instrument(v.inst).name} : grille vide`);
+    beats.forEach((b, i) => b.forEach(c => { if (!/[.sSoOxXbfghl]/.test(c)) errs.push(`${p.name} / ${instrument(v.inst).name} temps ${i + 1} : symbole « ${c} » inconnu`); }));
   }));
   return errs;
 }

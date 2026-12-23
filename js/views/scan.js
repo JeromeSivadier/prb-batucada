@@ -49,6 +49,7 @@ export function scanView() {
           <label class="field">Signe du mestre<input type="text" id="scSign" value="${esc(sc.sign)}" placeholder="ex. poing fermé"></label>
         </div>
         ${rows.map((r, ri) => rowCard(r, ri)).join('')}
+        <p class="small muted">Même instrument et même voix : les lignes se suivent. Voix 2, 3 ou 4 : elles se jouent en même temps (ex. Caixa 1 et Caixa 2).</p>
         <div class="row"><button class="btn ghost" data-act="addrow">Ajouter une ligne</button></div>
         <div class="row" style="margin:16px 0 28px">
           <button class="btn red" data-act="scanplay" id="scanPlay">${engine.playing ? 'Arrêter' : 'Écouter'}</button>
@@ -65,7 +66,7 @@ function rowCard(r, ri) {
   return `<div class="rowcard ${r.off ? 'voice off' : ''}">
     <div class="row">
       <label class="field" style="flex:1">Ligne ${ri + 1} : instrument<select data-act="rowinst" data-r="${ri}">${opts}</select></label>
-      <label class="field" style="flex:1">Libellé<input type="text" data-act="rowlabel" data-r="${ri}" value="${esc(r.label)}"></label>
+      <label class="field">Voix<select data-act="rownum" data-r="${ri}" title="Deux lignes du même instrument et de la même voix se suivent. Une autre voix se joue en même temps.">${[1, 2, 3, 4].map(n => `<option ${n === (r.num || 1) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     </div>
     <div class="cells editor">${beats.map((b, bi) => `<div class="beat ${bi % 4 === 0 ? 'bar1' : ''}">${b.map((st, i) => `<button class="c k-${st}" data-act="scell" data-r="${ri}" data-b="${bi}" data-i="${i}">${GLYPH[st] || ''}</button>`).join('')}</div>`).join('')}</div>
     <div class="row" style="margin-top:6px">
@@ -147,17 +148,18 @@ function buildSong() {
     id: uid('p'), kind: sc.kind, name: sc.partName || KINDS[sc.kind],
     sign: sc.sign ? { text: sc.sign } : undefined,
     voices: sc.rows.filter(r => !r.off).flatMap(r => {
-      if (r.inst !== 'duo') return [{ id: uid('v'), inst: r.inst, label: r.label || instrument(r.inst).name, pattern: r.pattern }];
+      if (r.inst !== 'duo') return [{ id: uid('v'), inst: r.inst, num: r.num || 1, pattern: r.pattern }];
       const d = splitDuo(r.pattern);
-      return [{ id: uid('v'), inst: 'graves', label: 'Graves', pattern: d.graves }, { id: uid('v'), inst: 'aigus', label: 'Aigus', pattern: d.aigus }];
+      return [{ id: uid('v'), inst: 'graves', pattern: d.graves }, { id: uid('v'), inst: 'aigus', pattern: d.aigus }];
     }),
   };
   // les lignes d'un même instrument se suivent (plusieurs systèmes) : on les concatène
   const merged = [];
   for (const v of part.voices) {
-    const prev = merged.find(m => m.inst === v.inst && m.label === v.label);
+    const prev = merged.find(m => m.inst === v.inst && m.num === v.num);
     if (prev) prev.pattern += ' | ' + v.pattern; else merged.push(v);
   }
+  merged.forEach(v => delete v.num);
   part.voices = merged;
   return { song, part };
 }
@@ -242,7 +244,7 @@ export async function onChange(el) {
       const agogo = lens.some(Boolean) && lens.some(l => !l);
       const hasS = r.groups.some(g => g.notes.some(n => n.head?.kind === 's'));
       const inst = state.scanDuo ? 'duo' : agogo ? 'agogo' : hasS ? 'surdo' : 'caixa';
-      return { inst, label: '', pattern: readRow(r, inst), raw: r };
+      return { inst, pattern: readRow(r, inst), raw: r };
     });
     state.scan = newScan({ rows: rows.length ? rows : [blankRow(state.scanDuo ? 'duo' : 'surdo', sub)], img, result, sub, found: result.groups.length, ms: performance.now() - t0 });
     if (!rows.length) toast('Aucune grille reconnue : complète la grille à la main ou reprends la photo.');
@@ -256,7 +258,7 @@ export async function onChange(el) {
     else if (r.inst === 'duo') r.pattern = toDuo(r.pattern);
     return 'render';
   }
-  if (el.dataset.act === 'rowlabel') { state.scan.rows[+el.dataset.r].label = el.value; return true; }
+  if (el.dataset.act === 'rownum') { state.scan.rows[+el.dataset.r].num = +el.value; return true; }
   if (el.id === 'scSub') {
     readForm();
     return true;
@@ -274,5 +276,5 @@ function newScan(extra) {
 }
 
 function blankRow(inst, sub = 4) {
-  return { inst, label: '', pattern: Array.from({ length: 8 }, () => '.'.repeat(sub)).join(' ') };
+  return { inst, pattern: Array.from({ length: 8 }, () => '.'.repeat(sub)).join(' ') };
 }
