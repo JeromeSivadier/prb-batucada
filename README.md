@@ -25,7 +25,7 @@ Android d'abord, hors connexion, tout en local, aucune dépendance externe, budg
 - **Partition depuis un audio** : micro ou fichier, instrument seul ou rythme chanté. L'appli repère les motifs répétés, en déduit
   le tempo et la grille, puis on corrige (sensibilité, premier temps, une ou deux frappes) en comparant à l'oreille.
 - **Signes** : répertoire des signes et quiz « quel break annonce ce signe ? », photo du geste possible pour chaque break.
-- **Sons** : tout est synthétisé (Web Audio). On peut enregistrer ou importer un minimum de sons par instrument
+- **Sons** : tout est synthétisé (Web Audio), sauf le repique (`sons/`, baguette en bois et main, tirés d'un enregistrement de la troupe). On peut enregistrer ou importer un minimum de sons par instrument
   (`RECORD` dans `instruments.js`) ; les autres frappes en sont déduites (`DERIVE` dans `audio.js`).
 - **Base de données** : tout le contenu de l'appareil (morceaux, réglages, sons, photos) se télécharge en un fichier JSON et se recharge
   à chaud, en ajout ou en remplacement, avec aperçu avant et annulation après. Un morceau seul se télécharge depuis sa fiche.

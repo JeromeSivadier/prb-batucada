@@ -23,7 +23,7 @@ export function settingsView() {
     </div>
 
     <h2 style="margin-top:24px">Sons des instruments</h2>
-    <p class="muted">Par défaut, l’appli synthétise chaque frappe. Tu peux enregistrer les sons de base de tes instruments${canRec ? ' (micro ou fichier)' : ' (fichier audio : WAV, MP3, OGG)'} : accents, frappes étouffées, flas et notes fantômes en sont déduits. Tout reste sur ce téléphone.</p>
+    <p class="muted">Par défaut, l’appli synthétise chaque frappe (sauf le repique, enregistré à la baguette en bois). Tu peux enregistrer les sons de base de tes instruments${canRec ? ' (micro ou fichier)' : ' (fichier audio : WAV, MP3, OGG)'} : accents, frappes étouffées, flas et notes fantômes en sont déduits. Tout reste sur ce téléphone.</p>
     ${canRec ? '' : '<div class="notice">Le micro n’est pas accessible dans cette fenêtre : l’enregistrement direct marche une fois l’appli installée sur le téléphone. L’import de fichier marche partout.</div>'}
     <div class="list">${INSTRUMENTS.filter(i => i.id !== 'surdo').map(i => instRow(i, canRec)).join('')}</div>
     <div class="row" style="margin:-8px 0 20px"><button class="btn sm" data-act="volreset">Remettre tous les volumes à 100 %</button></div>
@@ -59,7 +59,7 @@ function instRow(i, canRec) {
       return `<span class="row" style="gap:2px"><button class="btn ${custom ? 'custom' : ''}" data-act="prev" data-inst="${i.id}" data-s="${s}" >${esc(label)}</button>
         <label class="btn ghost" title="Importer un son">⤒<input type="file" accept="audio/*" data-act="sample" data-key="${key}" hidden></label>
         ${canRec ? `<button class="btn ghost" data-act="rec" data-key="${key}" title="Enregistrer au micro">●</button>` : ''}
-        ${custom ? `<button class="btn ghost" data-act="unsample" data-key="${key}" title="Revenir au son synthétisé">↺</button>` : ''}</span>`;
+        ${custom ? `<button class="btn ghost" data-act="unsample" data-key="${key}" title="Revenir au son d’origine">↺</button>` : ''}</span>`;
     }).join('')}</div></div>`;
 }
 

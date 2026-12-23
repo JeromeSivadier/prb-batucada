@@ -2,7 +2,7 @@
 // Les sources restent dans js/ et css/ ; l'appli marche aussi sans build, pour le développement.
 import { build, transform } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 
 const OUT = 'dist';
 await rm(OUT, { recursive: true, force: true });
@@ -18,11 +18,11 @@ await build({
   legalComments: 'none',
 });
 
-for (const f of ['index.html', 'manifest.webmanifest', 'icons', '.nojekyll']) await cp(f, `${OUT}/${f}`, { recursive: true });
+for (const f of ['index.html', 'manifest.webmanifest', 'icons', 'sons', '.nojekyll']) await cp(f, `${OUT}/${f}`, { recursive: true });
 
 // Service worker : liste réduite aux fichiers publiés, nom de cache tiré du contenu.
 // Le numéro de version change donc tout seul à chaque modification.
-const files = ['index.html', 'manifest.webmanifest', 'css/app.css', 'css/pc.css', 'js/app.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
+const files = ['index.html', 'manifest.webmanifest', 'css/app.css', 'css/pc.css', 'js/app.js', ...(await readdir('sons')).sort().map(f => `sons/${f}`), 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 const source = await readFile('sw.js', 'utf8');
 const hash = createHash('sha256').update(source);
 for (const f of files) hash.update(await readFile(`${OUT}/${f}`));

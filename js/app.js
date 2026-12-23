@@ -4,7 +4,7 @@ import { state, songs, loadAll, getSong, me, saveSong, deleteSong, signPhoto, dr
 import { settings } from './store.js';
 import { INSTRUMENTS, instrument, concerns } from './instruments.js';
 import { KINDS, songStats, uid, partLength, selectVoices } from './model.js';
-import { engine, setInstrumentVolume, audioCtx } from './audio.js';
+import { engine, setInstrumentVolume, audioCtx, loadBundled } from './audio.js';
 import { esc, ICONS, LOGO, SKIN, signHTML, toast, dialog, $, $$ } from './ui.js';
 import * as player from './views/player.js';
 import * as scan from './views/scan.js';
@@ -291,6 +291,7 @@ async function boot() {
   $('#brand').innerHTML = LOGO + '<span><b>PRB</b><span>Peaux Rouges Bateria</span></span>';
   $('nav.tabs').innerHTML = [['accueil', 'Morceaux', ICONS.songs], ['scanner', 'Scanner', ICONS.scan], ['signes', 'Signes', ICONS.signs], ['reglages', 'Réglages', ICONS.settings]]
     .map(([to, l, i]) => `<button data-act="go" data-to="${to}">${i}<span>${l}</span></button>`).join('');
+  loadBundled();
   await loadAll();
   for (const i of INSTRUMENTS.filter(i => i.id !== 'surdo')) { const v = settings.get('vol:' + i.id); if (v != null) try { setInstrumentVolume(i.id, v); } catch { /* audio pas encore autorisé */ } }
   const h = window.claude?.hot;

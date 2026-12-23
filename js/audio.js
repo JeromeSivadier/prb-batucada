@@ -9,6 +9,20 @@ const instGain = new Map();
 const SURDOS = ['surdo-marc', 'surdo-contra', 'surdo-centre'];
 const samples = new Map(); // clé "inst:frappe" (frappes de RECORD) -> AudioBuffer
 
+// Sons livrés avec l'appli (dossier sons/), joués tant que l'utilisateur n'a pas mis les siens.
+// Repique : baguette en bois (o), main qui claque (x) et rebond de baguette (g), tirés d'un enregistrement du mestre.
+const BUNDLED = { 'repique:o': 0.5, 'repique:x': 0.5, 'repique:g': 0.5 }; // clé -> niveau
+const bundled = new Map();
+export async function loadBundled() {
+  const dec = new OfflineAudioContext(1, 1, 44100); // décode sans attendre un geste de l'utilisateur
+  await Promise.all(Object.keys(BUNDLED).map(async key => {
+    try {
+      const res = await fetch(`./sons/${key.replace(':', '-')}.wav`);
+      if (res.ok) bundled.set(key, await dec.decodeAudioData(await res.arrayBuffer()));
+    } catch { /* la synthèse prend le relais */ }
+  }));
+}
+
 export function audioCtx() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -216,6 +230,8 @@ function findSample(inst, fam, st) {
   for (const [src, fx] of DERIVE[fam]?.[s] || []) {
     if (samples.has(`${inst}:${src}`)) return [samples.get(`${inst}:${src}`), fx];
   }
+  const own = `${inst}:${st === 'g' ? 'g' : s}`;
+  if (bundled.has(own)) return [bundled.get(own), { gain: BUNDLED[own] }];
   return null;
 }
 
