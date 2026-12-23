@@ -251,6 +251,7 @@ document.addEventListener('change', async ev => {
 
 document.addEventListener('input', ev => {
   if (state.view === 'lecteur') player.onInput(ev.target);
+  if (state.view === 'reglages') sets.onInput(ev.target);
 });
 
 document.addEventListener('keydown', ev => {
@@ -262,6 +263,23 @@ document.addEventListener('keydown', ev => {
 
 document.addEventListener('keydown', ev => { if (state.view === 'editeur') editor.onKey(ev); });
 for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) document.addEventListener(t, ev => { if (state.view === 'editeur') editor.onPointer(ev); });
+
+// Au doigt, faire défiler la page en partant d'un curseur (volume, tempo…) changeait sa valeur.
+// Quand le navigateur prend le geste pour un défilement (pointercancel), on remet la valeur d'avant.
+let slide = null;
+document.addEventListener('pointerdown', ev => {
+  slide = ev.pointerType === 'touch' && ev.target.matches?.('input[type=range]') ? { el: ev.target, value: ev.target.value } : null;
+}, true);
+document.addEventListener('pointercancel', () => {
+  if (!slide) return;
+  const { el, value } = slide;
+  slide = null;
+  setTimeout(() => {
+    if (el.value === value) return;
+    el.value = value;
+    for (const t of ['input', 'change']) el.dispatchEvent(new Event(t, { bubbles: true }));
+  });
+}, true);
 
 document.addEventListener('prb:render', render);
 window.addEventListener('hashchange', route);

@@ -26,6 +26,7 @@ export function settingsView() {
     <p class="muted">Par défaut, l’appli synthétise chaque frappe. Tu peux enregistrer les sons de base de tes instruments${canRec ? ' (micro ou fichier)' : ' (fichier audio : WAV, MP3, OGG)'} : accents, frappes étouffées, flas et notes fantômes en sont déduits. Tout reste sur ce téléphone.</p>
     ${canRec ? '' : '<div class="notice">Le micro n’est pas accessible dans cette fenêtre : l’enregistrement direct marche une fois l’appli installée sur le téléphone. L’import de fichier marche partout.</div>'}
     <div class="list">${INSTRUMENTS.filter(i => i.id !== 'surdo').map(i => instRow(i, canRec)).join('')}</div>
+    <div class="row" style="margin:-8px 0 20px"><button class="btn sm" data-act="volreset">Remettre tous les volumes à 100 %</button></div>
 
     <h2>Base de données</h2>
     <p class="muted">Tout ce que contient l’appli sur cet appareil, dans un seul fichier : ${songs.length} morceaux (dont ${user.length} créé${user.length > 1 ? 's' : ''} ou modifié${user.length > 1 ? 's' : ''} ici), réglages, sons enregistrés et photos des signes. Recharge-le sur un autre téléphone ou sur PC pour retrouver la même chose.</p>
@@ -40,9 +41,18 @@ export function settingsView() {
   </div>`;
 }
 
+const volText = v => (v < 0.05 ? 'muet' : `${Math.round(v * 100)} %`);
+
+export function onInput(el) {
+  if (el.dataset.act !== 'vol') return;
+  const out = el.nextElementSibling;
+  out.textContent = volText(+el.value);
+  out.classList.toggle('zero', +el.value < 0.05);
+}
+
 function instRow(i, canRec) {
   const vol = settings.get('vol:' + i.id, 1);
-  return `<div><div class="inst-row"><b>${esc(i.name)}</b><input class="vol" type="range" min="0" max="1.5" step="0.05" value="${vol}" data-act="vol" data-inst="${i.id}" aria-label="Volume ${esc(i.name)}"></div>
+  return `<div><div class="inst-row"><b>${esc(i.name)}</b><input class="vol" type="range" min="0" max="1.5" step="0.05" value="${vol}" data-act="vol" data-inst="${i.id}" aria-label="Volume ${esc(i.name)}"><output class="volout ${vol < 0.05 ? 'zero' : ''}">${volText(vol)}</output></div>
     <div class="strokes">${RECORD[i.family].map(([s, label]) => {
       const key = `${i.id}:${s}`;
       const custom = hasSample(key);
@@ -117,6 +127,11 @@ export async function onAction(act, el) {
       } catch { toast('Téléchargement impossible. Réessaie sans les sons et les photos.'); }
       return true;
     }
+    case 'volreset':
+      for (const i of INSTRUMENTS) if (settings.get('vol:' + i.id) != null) await settings.set('vol:' + i.id, 1);
+      restoreVolumes();
+      toast('Volumes remis à 100 %');
+      return 'render';
     case 'undoimport':
       await undoImport();
       restoreVolumes();
