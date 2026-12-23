@@ -39,7 +39,7 @@ export function playerView() {
     <div class="row">${breaks.map(b => `<button class="btn" data-act="call" data-part="${b.id}">${esc(b.name)}</button>`).join('')}
       <button class="btn red" data-act="callfin">Break de fin</button>
       <button class="btn sm" data-act="auto" aria-pressed="${!!settings.get('autoMestre', false)}">Mestre automatique</button></div>` : '';
-  return `
+  return `<div class="player">
   <div class="player-head"><div class="wrap">
     <div class="row" style="justify-content:space-between">
       <div><button class="btn ghost sm" data-act="go" data-to="morceau--${song.id}">← ${esc(song.name)}</button></div>
@@ -63,16 +63,19 @@ export function playerView() {
     </div>
     <div class="nowbar"><span id="nowLabel">${esc(part.name)}</span><span class="bar"><i id="nowProg"></i></span><span id="loopInfo" class="small muted">${state.loop ? `Boucle mesures ${state.loop[0] + 1} à ${state.loop[1] + 1}` : ''}</span></div>
   </div></div>
-  <div class="wrap">
-    <div class="row" style="margin-top:12px">${modeTabs}</div>
-    ${state.mode === 'partie' ? `<div class="row" style="margin-top:8px">${partBtns}</div>` : ''}
+  <div class="wrap p-body">
+    <aside class="p-side">
+    <div class="row modes" style="margin-top:12px">${modeTabs}</div>
+    ${state.mode === 'partie' ? `<div class="row partlist" style="margin-top:8px">${partBtns}</div>` : ''}
     ${mestre}
+    </aside>
+    <div class="p-main">
     <div class="callout" id="callout" hidden></div>
     <div id="partInfo">${partInfo(song, part)}</div>
     <div id="grid">${gridHTML(song, part)}</div>
-    <p class="legend"><b>M</b> muet : coupe la ligne · <b>S</b> solo : n’entendre qu’elle</p>
+    <p class="legend"><b>M</b> muet : coupe la ligne · <b>S</b> solo : n’entendre qu’elle<span class="pc"> · <kbd>Espace</kbd> lecture ou arrêt</span></p>
     <div class="row" style="margin:16px 0"><button class="btn" data-act="edit">Modifier cette partition</button></div>
-  </div>`;
+  </div></div></div>`;
 }
 
 function partInfo(song, part) {
@@ -94,7 +97,7 @@ export function gridHTML(song, part) {
   const L = partLength(part, voices);
   shown = { part, voices, length: L };
   const loopAll = part.kind === 'tourne';
-  const perSys = window.innerWidth >= 760 ? 2 : 1;
+  const perSys = window.innerWidth >= 1800 ? 4 : window.innerWidth >= 760 ? 2 : 1;
   const bars = Math.ceil(L / bpb);
   const my = me().inst;
   const beatsOf = voices.map(v => voiceBeats(v));

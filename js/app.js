@@ -128,7 +128,7 @@ function songView() {
       <span aria-hidden="true">${p.voices.length ? '▶' : ''}</span></button>`;
   }).join('');
   const srcs = s.folder ? `<a href="${driveFolder(s.folder)}" target="_blank" rel="noopener">Dossier Drive du morceau</a>` : '';
-  return `<div class="wrap">
+  return `<div class="wrap songview">
     <div style="margin-top:12px"><button class="btn ghost sm" data-act="go" data-to="accueil">← Morceaux</button></div>
     <h1 style="margin-top:8px">${esc(s.name)}</h1>
     <div class="row small muted">${esc(s.style || '')} · ${s.subdivision === 3 ? 'ternaire (3 par temps)' : 'binaire (4 par temps)'} · tempo de référence ${s.tempo?.default || '?'} bpm${s.tempoGuess ? ' (estimé, à confirmer)' : ''}</div>

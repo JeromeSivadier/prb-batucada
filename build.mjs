@@ -9,7 +9,7 @@ await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 
 await build({
-  entryPoints: { 'js/app': 'js/app.js', 'css/app': 'css/app.css' },
+  entryPoints: { 'js/app': 'js/app.js', 'css/app': 'css/app.css', 'css/pc': 'css/pc.css' },
   outdir: OUT,
   bundle: true,
   minify: true,
@@ -22,7 +22,7 @@ for (const f of ['index.html', 'manifest.webmanifest', 'icons', '.nojekyll']) aw
 
 // Service worker : liste réduite aux fichiers publiés, nom de cache tiré du contenu.
 // Le numéro de version change donc tout seul à chaque modification.
-const files = ['index.html', 'manifest.webmanifest', 'css/app.css', 'js/app.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
+const files = ['index.html', 'manifest.webmanifest', 'css/app.css', 'css/pc.css', 'js/app.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 const source = await readFile('sw.js', 'utf8');
 const hash = createHash('sha256').update(source);
 for (const f of files) hash.update(await readFile(`${OUT}/${f}`));
