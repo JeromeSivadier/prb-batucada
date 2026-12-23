@@ -4,8 +4,8 @@
 
 import { state, getSong, saveSong, me } from '../state.js';
 import { engine, audioCtx, preview } from '../audio.js';
-import { parseBeats, beatsToPattern, voiceBeats, compilePart, partLength, tourneOf, KINDS, uid } from '../model.js';
-import { INSTRUMENTS, GROUPS, instrument, CYCLES, STROKES, GLYPH, concerns } from '../instruments.js';
+import { parseBeats, beatsToPattern, voiceBeats, compilePart, partLength, tourneOf, KINDS, uid, duoOf, mergeDuo, splitDuo } from '../model.js';
+import { INSTRUMENTS, GROUPS, instrument, CYCLES, STROKES, GLYPH, DUO, concerns } from '../instruments.js';
 import { esc, ICONS, toast, dialog, $, $$ } from '../ui.js';
 import { openAudioImport } from './audio-import.js';
 
@@ -14,7 +14,26 @@ let saveTimer = 0;
 let raf = 0;
 
 const part = () => ed.song.parts.find(p => p.id === ed.partId);
-const voice = () => part()?.voices.find(v => v.id === ed.voiceId);
+const voice = () => (ed.voiceId === 'duo' ? duoVoice() : part()?.voices.find(v => v.id === ed.voiceId));
+
+// Break « poum / tchac » : les lignes Graves et Aigus se modifient comme une seule grille. Cette ligne
+// n'existe pas dans la partition ; écrire dedans répartit les frappes entre les deux vraies lignes.
+const duo = () => (part() && !ed.split ? duoOf(part()) : null);
+function duoVoice() {
+  if (!duo()) return undefined;
+  return {
+    id: 'duo', inst: 'duo', label: 'Graves et aigus',
+    get pattern() { return mergeDuo(duo(), perBar()); },
+    set pattern(p) { const { g, a } = duo(), s = splitDuo(p); g.pattern = s.graves; a.pattern = s.aigus; },
+  };
+}
+// Lignes affichées : les vraies, ou la grille commune à la place des deux siennes.
+function shownVoices() {
+  const d = duo();
+  return d ? part().voices.filter(v => v !== d.a).map(v => (v === d.g ? duoVoice() : v)) : part().voices;
+}
+const labelOf = (inst, st) => (inst === 'duo' ? DUO[st]?.[1] : STROKES[st]?.label);
+const playStroke = (inst, st) => { if (inst !== 'duo') { preview(inst, st); return; } if (st !== 'x') preview('graves', 's'); if (st !== 's') preview('aigus', 'x'); };
 const sub = () => ed.song.subdivision || 4;
 const perBar = () => ed.song.beatsPerBar || 4;
 const emptyBeat = () => Array(sub()).fill('.');
@@ -51,7 +70,7 @@ function travel(from, to) {
   to.push(JSON.stringify(ed.song));
   ed.song = JSON.parse(from.pop());
   if (!part()) ed.partId = ed.song.parts[0]?.id;
-  if (!voice()) ed.voiceId = part()?.voices[0]?.id;
+  if (!voice()) ed.voiceId = duo() ? 'duo' : part()?.voices[0]?.id;
   save();
   draw();
 }
@@ -74,6 +93,8 @@ export async function close() {
 function selectPart(id) {
   ed.partId = id;
   ed.menu = null;
+  ed.split = false;
+  if (duo()) { selectVoice('duo'); return; }
   selectVoice(part().voices.some(v => v.id === ed.voiceId) ? ed.voiceId : (part().voices.find(v => concerns(v.inst, me().inst) && v.level !== (me().level === 'avance' ? 'base' : 'avance')) || part().voices[0])?.id);
 }
 function selectVoice(id) {
@@ -92,6 +113,7 @@ function newVoice(inst, beats = 8) {
 
 // Frappes proposées : celles de l'instrument, plus celles déjà écrites sur la ligne.
 function palette(v) {
+  if (v.inst === 'duo') return ['s', 'x', '2'];
   const base = (CYCLES[instrument(v.inst).family] || CYCLES.group).filter(s => s !== '.');
   const used = new Set(voiceBeats(v).flat().filter(s => s !== '.' && s !== '-'));
   return [...new Set([...base, ...used])];
@@ -157,10 +179,10 @@ function inner() {
   <div class="wrap">
     <div class="ed-parts">${s.parts.map(q => `<button class="btn sm ${q.kind === 'tourne' ? '' : 'ghost'}" data-act="ed-part" data-id="${q.id}" aria-pressed="${q.id === p.id}">${esc(q.name)}</button>`).join('')}
     </div>
-    <div class="row ed-new"><button class="btn sm red" data-act="ed-newpart" data-kind="break">+ Break</button><button class="btn sm" data-act="ed-newpart" data-kind="">+ Autre partie</button></div>
+    <div class="row ed-new"><button class="btn sm red" data-act="ed-newpart" data-kind="break">+ Break</button><button class="btn sm" data-act="ed-duo">+ Break poum / tchac</button><button class="btn sm" data-act="ed-newpart" data-kind="">+ Autre partie</button></div>
     <div class="ed-parthead"><h2>${esc(KINDS[p.kind] || '')}${p.name !== KINDS[p.kind] ? ' · ' + esc(p.name) : ''}</h2>
       <button class="btn sm ghost" data-act="ed-partinfo">Infos de la partie</button></div>
-    ${p.voices.map(q => (q === v ? openVoice(q) : closedVoice(q))).join('')}
+    ${shownVoices().map(q => (q.id === v?.id ? openVoice(q) : closedVoice(q))).join('')}
     ${p.voices.length ? '' : '<p class="muted">Cette partie est vide. Ajoute un instrument, ou pars d’un enregistrement.</p>'}
     <div class="row ed-add"><button class="btn" data-act="ed-addvoice">+ Instrument</button>
       <button class="btn" data-act="ed-audio" data-new="1">${MIC} Nouvelle ligne depuis un audio</button></div>
@@ -208,12 +230,12 @@ function openVoice(v) {
 }
 
 function beatHTML(beat, b) {
-  return `<div class="ed-beat ${beat.length === sub() ? '' : 'odd'}" data-b="${b}">${beat.map((st, i) => cellHTML(st, b, i)).join('')}</div>`;
+  return `<div class="ed-beat ${beat.length === sub() ? '' : 'odd'} ${ed.voiceId === 'duo' ? 'duo' : ''}" data-b="${b}">${beat.map((st, i) => cellHTML(st, b, i)).join('')}</div>`;
 }
-const cellHTML = (st, b, i) => `<button class="ed-c ${STROKES[st]?.accent ? 'acc' : ''} ${ed.cur && ed.cur.b === b && ed.cur.i === i ? 'cur' : ''}" data-b="${b}" data-i="${i}" id="e${b}_${i}" aria-label="Temps ${b + 1}, case ${i + 1} : ${esc(STROKES[st]?.label || 'Silence')}">${GLYPH[st] || ''}</button>`;
+const cellHTML = (st, b, i) => `<button class="ed-c ${STROKES[st]?.accent ? 'acc' : ''} ${ed.cur && ed.cur.b === b && ed.cur.i === i ? 'cur' : ''}" data-b="${b}" data-i="${i}" data-st="${st}" id="e${b}_${i}" aria-label="Temps ${b + 1}, case ${i + 1} : ${esc((ed.voiceId === 'duo' ? DUO[st]?.[1] : STROKES[st]?.label) || 'Silence')}">${GLYPH[st] || ''}</button>`;
 
 function dock(v) {
-  const name = s => (STROKES[s]?.label || s).replace(/\s*\(.*\)/, '');
+  const name = s => (labelOf(v.inst, s) || s).replace(/\s*\(.*\)/, '');
   return `<div class="ed-dock"><div class="wrap"><div class="ed-palette" role="group" aria-label="Frappe à poser">
     <button data-act="ed-brush" data-s="." aria-pressed="${ed.brush === '.'}"><b>⌫</b><span>Gomme</span></button>
     ${palette(v).map(s => `<button data-act="ed-brush" data-s="${s}" aria-pressed="${ed.brush === s}"><b class="${STROKES[s]?.accent ? 'acc' : ''}">${GLYPH[s]}</b><span>${esc(name(s))}</span></button>`).join('')}
@@ -231,8 +253,8 @@ function put(b, i, st) {
   beats[b][i] = st;
   setBeats(v, beats);
   const el = $(`#e${b}_${i}`);
-  if (el) { el.textContent = GLYPH[st] || ''; el.classList.toggle('acc', !!STROKES[st]?.accent); }
-  if (st !== '.' && !engine.playing) preview(v.inst, st);
+  if (el) { el.textContent = GLYPH[st] || ''; el.dataset.st = st; el.classList.toggle('acc', !!STROKES[st]?.accent); }
+  if (st !== '.' && !engine.playing) playStroke(v.inst, st);
   save();
 }
 
@@ -298,7 +320,7 @@ export function onKey(ev) {
   };
   if (k === 'ArrowRight') { done(); step(1); } else if (k === 'ArrowLeft') { done(); step(-1); }
   else if (k === 'ArrowDown' || k === 'ArrowUp') {
-    const vs = part().voices, j = vs.findIndex(v => v.id === ed.voiceId) + (k === 'ArrowDown' ? 1 : -1);
+    const vs = shownVoices(), j = vs.findIndex(v => v.id === ed.voiceId) + (k === 'ArrowDown' ? 1 : -1);
     if (vs[j]) { done(); const c = ed.cur; selectVoice(vs[j].id); draw(); if (c && beatsOf(voice())[c.b]?.[c.i] !== undefined) setCursor(c.b, c.i); }
   } else if (ed.cur && (k === 'Delete' || k === 'Backspace' || k === '.')) { done(); snap(); put(ed.cur.b, ed.cur.i, '.'); step(k === 'Backspace' ? -1 : 1); }
   else if (ed.cur && k.length === 1 && palette(voice()).includes(k)) { done(); snap(); put(ed.cur.b, ed.cur.i, k); step(1); }
@@ -306,7 +328,7 @@ export function onKey(ev) {
 
 // --- lecture ------------------------------------------------------------------------------------
 
-function mix() { engine.muted = new Set(ed.solo && voice() ? part().voices.filter(v => v.id !== ed.voiceId).map(v => v.id) : []); }
+function mix() { engine.muted = new Set(ed.solo && voice() ? part().voices.filter(v => (ed.voiceId === 'duo' ? !['graves', 'aigus'].includes(v.inst) : v.id !== ed.voiceId)).map(v => v.id) : []); }
 
 function toggle() { engine.playing ? stop() : start(); }
 function start() {
@@ -404,7 +426,59 @@ function addVoiceDialog() {
 }
 const barsOfPart = () => (part().voices.length ? Math.ceil(partLength(part()) / perBar()) : 2);
 
+// Graves et aigus -> une ligne par pupitre (ceux de la tourne), la timba jouant les deux.
+function spread() {
+  const { g, a } = duo(), vs = part().voices;
+  const used = new Set((tourneOf(ed.song)?.voices || []).map(v => v.inst));
+  const keep = list => { const k = list.filter(i => used.has(i)); return k.length ? k : list; };
+  const both = parseBeats(mergeDuo({ g, a }));
+  const line = (inst, f) => ({ ...newVoice(inst), pattern: beatsToPattern(both.map(b => b.map(f)), perBar()) });
+  const lines = [
+    ...keep(['surdo-marc', 'surdo-contra', 'surdo-centre', 'surdo']).filter((i, _, l) => i !== 'surdo' || l.length === 1).map(i => line(i, c => ('s2'.includes(c) ? 's' : '.'))),
+    ...keep(['caixa', 'repique', 'tamborim', 'chocalho']).map(i => line(i, c => ('x2'.includes(c) ? (i === 'chocalho' ? 'o' : 'x') : '.'))),
+    ...(used.has('timba') || !used.size ? [line('timba', c => (c === '2' ? 's' : c))] : []),
+  ];
+  vs.splice(vs.indexOf(g), 1, ...lines);
+  vs.splice(vs.indexOf(a), 1);
+  selectVoice(lines[0].id);
+}
+
+function duoOptions() {
+  form(`<h2>Graves et aigus</h2><p class="muted">Poum : surdos et basse de la timba. Tchac : les autres instruments. Chaque musicien voit cette grille comme sa partie.</p>
+    <div class="row"><button class="btn sm" data-x="spread">Répartir en une ligne par instrument</button><button class="btn sm" data-x="split">Modifier les deux lignes séparément</button>
+    <button class="btn sm" data-x="swap">Inverser grave et aigu</button></div>
+    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn ghost" data-x="no">Fermer</button></div>`, () => {}, {
+    spread: () => change(spread),
+    split: () => { const { g } = duo(); ed.split = true; selectVoice(g.id); },
+    swap: () => change(() => { const v = voice(); v.pattern = v.pattern.replace(/[sx]/g, c => (c === 's' ? 'x' : 's')); }),
+  });
+}
+
+// Crée un break à deux sons, vide, rempli depuis un audio, ou depuis une photo de partition.
+export function duoDialog() {
+  const make = q => {
+    const t = newPart('break', q('dName').value.trim() || freeName('break'));
+    const sign = q('dSign').value.trim();
+    if (sign) t.sign = { text: sign };
+    const blank = emptyPattern(+q('dLen').value * perBar());
+    t.voices = [['graves', 'Graves'], ['aigus', 'Aigus']].map(([inst, label]) => ({ id: uid('v'), inst, label, pattern: blank }));
+    change(() => { ed.song.parts.push(t); if (ed.song.order?.length) ed.song.order.push(t.id); selectPart(t.id); });
+  };
+  form(`<h2>Break poum / tchac</h2><p class="muted">Deux sons seulement. Poum : surdos et basse de la timba. Tchac : les aigus.</p>
+    <label class="field">Nom<input type="text" id="dName" placeholder="${esc(freeName('break'))}"></label>
+    <div class="grid2" style="margin-top:10px"><label class="field">Signe du mestre<input type="text" id="dSign"></label>
+    <label class="field">Longueur (grille vide)<select id="dLen">${[1, 2, 4].map(n => `<option value="${n}" ${n === 2 ? 'selected' : ''}>${n} mesure${n > 1 ? 's' : ''}</option>`).join('')}</select></label></div>
+    <div class="ed-start"><button class="btn red" data-x="sing">${MIC} Chanter ou importer un audio</button>
+      <button class="btn" data-x="write">Écrire la grille</button><button class="btn" data-x="scan">Photographier une partition</button></div>
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" data-x="no">Annuler</button></div>`, () => {}, {
+    write: make,
+    sing: q => { make(q); audioImport(false); },
+    scan: q => { state.scan = null; state.scanFor = ed.song.id; state.scanDuo = { name: q('dName').value.trim() || freeName('break'), sign: q('dSign').value.trim() }; location.hash = 'scanner'; },
+  });
+}
+
 function voiceDialog() {
+  if (ed.voiceId === 'duo') { duoOptions(); return; }
   const v = voice(), vs = part().voices, i = vs.indexOf(v);
   const move = d => () => change(() => { vs.splice(i, 1); vs.splice(i + d, 0, v); });
   form(`<h2>${nameOf(v)}</h2>
@@ -530,6 +604,13 @@ function mainStroke(v) {
 function audioImport(asNew) {
   stop();
   const v = asNew ? null : voice();
+  if (v?.id === 'duo') {
+    openAudioImport({
+      duo: true, sub: sub(), perBar: perBar(), tempo: ed.song.tempo?.default, inst: 'duo', lines: [],
+      onInsert({ pattern, bpm }) { change(() => { if (bpm) setTempo(bpm); voice().pattern = pattern; }); draw(); },
+    });
+    return;
+  }
   openAudioImport({
     sub: sub(), perBar: perBar(), tempo: ed.song.tempo?.default, inst: v?.inst || 'caixa', target: v?.id,
     lines: part().voices.map(x => ({ id: x.id, name: x.label || instrument(x.inst).name, inst: x.inst, main: mainStroke(x) })),
@@ -577,6 +658,7 @@ export async function onAction(act, el) {
       return true;
     }
     case 'ed-newpart': addPart(el.dataset.kind); return true;
+    case 'ed-duo': duoDialog(); return true;
     case 'ed-partinfo': partDialog(false); return true;
     case 'ed-voice': selectVoice(el.dataset.id); mix(); draw(); $('.ed-voice.open')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return true;
     case 'ed-voiceinfo': voiceDialog(); return true;
@@ -585,7 +667,7 @@ export async function onAction(act, el) {
     case 'ed-solo': ed.solo = !ed.solo; mix(); draw(); return true;
     case 'ed-brush':
       ed.brush = el.dataset.s;
-      if (!'.#'.includes(ed.brush)) preview(v.inst, ed.brush);
+      if (!'.#'.includes(ed.brush)) playStroke(v.inst, ed.brush);
       draw();
       return true;
     case 'ed-menu': ed.menu = ed.menu === +el.dataset.bar ? null : +el.dataset.bar; draw(); return true;

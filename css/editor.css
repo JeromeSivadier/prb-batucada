@@ -89,3 +89,8 @@ dialog.ed-audio { width: min(96vw, 860px); max-height: 94dvh }
 .set-undo { margin-top: 10px }
 .db-list { padding-inline-start: 20px; margin: 0 0 10px }
 .db-list li { margin-bottom: 6px }
+
+/* grille poum / tchac */
+.duo .ed-c[data-st=x], .duo .ed-c[data-st="2"] { color: var(--red2) }
+.duo .ed-c.now { color: #fff }
+.ed-start { display: grid; gap: 8px; margin-top: 16px }

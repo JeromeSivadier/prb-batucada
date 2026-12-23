@@ -44,6 +44,7 @@ async function route() {
     state.muted.clear();
     state.soloed.clear();
   }
+  if (state.view === 'scanner' && view !== 'scanner') { state.scanFor = null; state.scanDuo = null; }
   state.view = view;
   if (songId) state.songId = songId;
   if (view === 'lecteur') { state.partId = partId || null; if (partId) state.mode = 'partie'; }
@@ -51,7 +52,7 @@ async function route() {
   if (updateReady) { location.reload(); return; }
   render();
   window.scrollTo(0, 0);
-  if (view === 'editeur' && state.addPart !== null) { const k = state.addPart; state.addPart = null; if (getSong(songId)) editor.addPart(k); }
+  if (view === 'editeur' && state.addPart !== null) { const k = state.addPart; state.addPart = null; if (getSong(songId)) k === 'duo' ? editor.duoDialog() : editor.addPart(k); }
 }
 
 function render() {
@@ -144,6 +145,7 @@ function songView() {
     <p class="small muted">Intro et break de fin fixes. Entre les deux, le mestre enchaîne les breaks au signe, et on revient toujours à la tourne.</p>
     <div class="parts">${parts}</div>
     <div class="row" style="margin:-8px 0 20px"><button class="btn red" data-act="addpart" data-kind="break">+ Ajouter un break</button>
+      <button class="btn" data-act="addpart" data-kind="duo">+ Break poum / tchac</button>
       <button class="btn" data-act="addpart" data-kind="">+ Intro, arrêt ou fin</button></div>
     <div class="row" style="margin-bottom:28px">${srcs}
       ${isRef(s) ? (playable ? '<button class="btn sm" data-act="copy">Créer une copie perso</button>' : '') : '<button class="btn sm" data-act="rename">Renommer</button><button class="btn sm ghost" data-act="delsong">Supprimer de ce téléphone</button>'}
@@ -219,6 +221,7 @@ document.addEventListener('click', async ev => {
     const s = getSong(state.songId);
     state.scan = null;
     state.scanFor = s.id;
+    state.scanDuo = null;
     return go('scanner');
   }
   if (act === 'addpart') { state.addPart = el.dataset.kind; return go(`editeur--${state.songId}`); }

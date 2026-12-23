@@ -161,7 +161,7 @@ const SYNTH = {
 // Sons des groupes de la partition ("aigus", "tous"...).
 const GROUP_SOUND = {
   aigus: [['caixa', 0.6], ['tamborim', 0.5]],
-  graves: [['surdo', 1]],
+  graves: [['surdo', 1], ['timba', 0.4]], // surdos et basse de la timba
   // « Tous » = tous les instruments frappent ensemble.
   tous: [['surdo', 0.8], ['caixa', 0.5], ['repique', 0.45], ['tamborim', 0.35], ['chocalho', 0.3], ['timba', 0.35]],
   mestre: [['repique', 0.9]],

@@ -19,7 +19,8 @@ export const STROKES = {
 };
 
 // Dessin de chaque frappe dans les grilles.
-export const GLYPH = { s: '■', S: '■', o: '●', O: '●', x: '✕', X: '✕', b: 'B', f: 'ƒ', g: '•', h: '▲', l: '▼' };
+export const DUO = { s: ['■', 'Poum (grave)'], x: ['✕', 'Tchac (aigu)'], 2: ['◈', 'Les deux'] };
+export const GLYPH = { 2: '◈', s: '■', S: '■', o: '●', O: '●', x: '✕', X: '✕', b: 'B', f: 'ƒ', g: '•', h: '▲', l: '▼' };
 
 // Ordre de cycle quand on touche une case de l'éditeur, par famille d'instrument.
 export const CYCLES = {

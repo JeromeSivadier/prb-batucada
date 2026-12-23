@@ -15,6 +15,7 @@ export const state = {
   muted: new Set(),
   soloed: new Set(),
   scan: null,
+  scanDuo: null,       // { name, sign } : scan d'un break poum / tchac
   addPart: null,       // type de partie à créer en ouvrant l'éditeur ('' = au choix)
   scanFor: null,       // morceau proposé d'office après un scan
 };

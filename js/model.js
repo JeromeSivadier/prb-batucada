@@ -44,6 +44,24 @@ export function parseBeats(pattern = '') {
 export const beatsToPattern = (beats, perBar = 4) =>
   beats.map((b, i) => b.join('') + ((i + 1) % perBar === 0 && i + 1 < beats.length ? ' |' : '')).join(' ');
 
+// Break « grave / aigu » (poum / tchac) : une seule grille à l'écran, deux lignes dans la partition.
+// Dans la grille commune : s = grave, x = aigu, 2 = les deux ensemble.
+export function splitDuo(pattern) {
+  const keep = (a, st) => pattern.replace(/[^|\s]/g, c => (c === a || c === '2' ? st : '.'));
+  return { graves: keep('s', 's'), aigus: keep('x', 'x') };
+}
+// Lignes « Graves » et « Aigus » d'une partie, si elles peuvent se lire comme une seule grille.
+export function duoOf(part) {
+  const [g, ...g2] = part.voices.filter(v => v.inst === 'graves'), [a, ...a2] = part.voices.filter(v => v.inst === 'aigus');
+  if (!g || !a || g2.length || a2.length || g.seq || a.seq || /[^s.|\s-]/.test(g.pattern) || /[^x.|\s-]/.test(a.pattern)) return null;
+  const G = parseBeats(g.pattern), A = parseBeats(a.pattern);
+  return G.length === A.length && G.every((b, i) => b.length === A[i].length) ? { g, a } : null;
+}
+export function mergeDuo({ g, a }, perBar = 4) {
+  const A = parseBeats(a.pattern);
+  return beatsToPattern(parseBeats(g.pattern).map((b, i) => b.map((c, k) => (c === 's' ? (A[i][k] === 'x' ? '2' : 's') : A[i][k] === 'x' ? 'x' : '.'))), perBar);
+}
+
 export function voiceBeats(v) {
   if (v.seq?.length) {
     return v.seq.flatMap(ph => {

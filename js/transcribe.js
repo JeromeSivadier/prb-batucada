@@ -122,15 +122,25 @@ export function detectOnsets(samples, sampleRate) {
 // Voix : une consonne sifflante (« z », « s », « t ») s'entend juste avant la voyelle qui porte le rythme.
 // On ne garde que la voyelle.
 export function mergeSibilants(onsets) {
-  return onsets.filter((o, i) => {
-    const n = onsets[i + 1];
-    return !(n && n.t - o.t < 0.125 && o.feat.centroid - n.feat.centroid > 0.2 && n.strength > o.strength * 0.8);
+  const out = [];
+  onsets.forEach((o, i) => {
+    const n = onsets[i + 1], p = onsets[i - 1];
+    const hiss = (a, b) => a && b && b.t - a.t < 0.125 && a.feat.centroid - b.feat.centroid > 0.2 && b.strength > a.strength * 0.8;
+    if (hiss(o, n)) return;
+    // fin de syllabe (« poum », « tchac ») : une petite attaque juste après une forte n'est pas une frappe
+    const q = out[out.length - 1];
+    if (q && o.t - q.t < 0.14 && o.strength < q.strength * 0.4 && o.level < q.level * 0.5) return;
+    // la voyelle garde la trace de sa consonne : « tchac » reste ainsi bien plus clair que « poum »
+    out.push(hiss(p, o) ? { ...o, attack: p.feat.centroid } : o);
   });
+  return out;
 }
 
 // --- calage sur une grille --------------------------------------------------
 // Suivi de pulsation par programmation dynamique : on cherche la suite de cases (doubles croches,
 // ou croches de triolet) qui passe par le plus de frappes, en laissant le tempo flotter un peu.
+// Ce que coûte un changement de tempo, et une case jouée un peu trop tôt ou trop tard.
+const DRIFT = [0.3, 0.08];
 export function fitGrid(onsets, { sub = 4, bpm = null, center = 110, minBpm = 50, maxBpm = 200 } = {}) {
   if (onsets.length < 2) return null;
   const FR = 0.01, t0 = onsets[0].t - 0.05, t1 = onsets[onsets.length - 1].t + 0.05;
@@ -157,7 +167,7 @@ export function fitGrid(onsets, { sub = 4, bpm = null, center = 110, minBpm = 50
         for (let e = -1; e <= 1; e++) {
           const pt = Math.round(t - P[j]) + e;
           if (pt < 0) continue;
-          const v = best[q][pt] - (d ? 0.12 : 0) - (e ? 0.03 : 0);
+          const v = best[q][pt] - (d ? DRIFT[0] : 0) - (e ? DRIFT[1] : 0);
           if (v > b) { b = v; bf = pt * P.length + q; }
         }
       }
@@ -415,6 +425,23 @@ export function classify(notes, force = 0) {
   return { classes: 2, labels: m[0] <= m[1] ? lab : lab.map(l => 1 - l), sep };
 }
 
+// Sépare « poum » (grave, 0) et « tchac » (aigu, 1) d'après la clarté de chaque frappe.
+export function classifyDuo(notes) {
+  const v = notes.map(n => median(n.onsets.map(o => Math.max(o.feat.centroid, o.attack || 0))));
+  const lo = Math.min(...v), hi = Math.max(...v);
+  let cut = 0.42; // sans contraste net, tout est du même côté
+  if (hi - lo > 0.1) {
+    // coupure qui sépare le mieux les deux groupes
+    const s = [...v].sort((a, b) => a - b), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    let best = -1;
+    for (let i = 1; i < s.length; i++) {
+      const d = i * (s.length - i) * (mean(s.slice(i)) - mean(s.slice(0, i))) ** 2;
+      if (d > best) { best = d; cut = (s[i - 1] + s[i]) / 2; }
+    }
+  }
+  return { classes: 2, labels: v.map(x => (x > cut ? 1 : 0)), values: v };
+}
+
 // Écrit une lecture comme une grille : un mot par temps, « | » entre les mesures.
 export function toPattern(reading, { sub = 4, strokes = ['o', 'x'], labels = null, shift = 0, perBar = 4 } = {}) {
   const cells = new Array(reading.cells).fill('.');
@@ -422,4 +449,38 @@ export function toPattern(reading, { sub = 4, strokes = ['o', 'x'], labels = nul
   let s = '';
   for (let b = 0; b < reading.beats; b++) s += (b ? (b % perBar ? ' ' : ' | ') : '') + cells.slice(b * sub, (b + 1) * sub).join('');
   return s;
+}
+
+// Lit un break « poum / tchac ». Ses mesures se ressemblent sans être identiques : on lit donc la prise
+// entière, et on ne la raccourcit que si le break a été chanté plusieurs fois à l'identique.
+export function readBreak(onsets, { sub = 4, tempo = null, perBar = 4 } = {}) {
+  if (onsets.length < 2) return [];
+  // Chanté plusieurs fois presque à l'identique : les tours se corrigent entre eux.
+  const span = onsets[onsets.length - 1].t - onsets[0].t;
+  const p = findPassages(onsets, { minSim: 0.93 }).find(x => x.start - onsets[0].t < 0.2 && x.end - x.start > 0.85 * span);
+  const folded = p ? readPassage(onsets, p, { sub, tempo }).filter(r => r.beats % perBar === 0) : [];
+  const out = readOnce(onsets, { sub, tempo }).map(r => {
+    const labels = classifyDuo(r.notes).labels;
+    const at = new Map(r.notes.map((n, i) => [n.cell, { n, l: labels[i] }]));
+    for (let beats = perBar; beats <= r.beats / 2; beats += perBar) {
+      const L = beats * sub;
+      let miss = 0, hits = 0;
+      for (let c = L; c < r.cells; c++) {
+        const a = at.get(c - L), b = at.get(c);
+        if (!a && !b) continue;
+        hits++;
+        if (!a || !b || a.l !== b.l) miss++;
+      }
+      if (!hits || miss / hits > 0.12) continue;
+      const reps = Math.ceil(r.beats / beats), notes = [];
+      for (let c = 0; c < L; c++) {
+        const all = Array.from({ length: reps }, (_, k) => at.get(c + k * L)).filter(Boolean);
+        if (all.length * 2 >= reps) notes.push({ ...all[0].n, cell: c, onsets: all.flatMap(x => x.n.onsets) });
+      }
+      return { ...r, beats, cells: L, len: (r.len * beats) / r.beats, reps, notes };
+    }
+    return r;
+  }).sort((a, b) => a.cost - b.cost);
+  // en tête : la meilleure lecture repliée, puis les lectures de la prise entière
+  return [...folded.slice(0, 1), ...out, ...folded.slice(1)];
 }

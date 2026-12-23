@@ -3,7 +3,7 @@
 import { state, songs, getSong, saveSong } from '../state.js';
 import { analyze, rowToPattern } from '../omr.js';
 import { INSTRUMENTS, GROUPS, instrument, CYCLES, GLYPH } from '../instruments.js';
-import { parseBeats, beatsToPattern, uid, KINDS, compilePart } from '../model.js';
+import { parseBeats, beatsToPattern, uid, KINDS, compilePart, splitDuo } from '../model.js';
 import { engine, audioCtx, preview } from '../audio.js';
 import { loopConductor } from '../conductor.js';
 import { esc, ICONS, toast, $ } from '../ui.js';
@@ -60,7 +60,7 @@ export function scanView() {
 }
 
 function rowCard(r, ri) {
-  const opts = [...GROUPS.filter(g => g.id !== 'mestre'), ...INSTRUMENTS].map(i => `<option value="${i.id}" ${r.inst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('');
+  const opts = `<option value="duo" ${r.inst === 'duo' ? 'selected' : ''}>Graves et aigus (■ poum, ✕ tchac)</option>` + [...GROUPS.filter(g => g.id !== 'mestre'), ...INSTRUMENTS].map(i => `<option value="${i.id}" ${r.inst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('');
   const beats = parseBeats(r.pattern);
   return `<div class="rowcard ${r.off ? 'voice off' : ''}">
     <div class="row">
@@ -146,7 +146,11 @@ function buildSong() {
   const part = {
     id: uid('p'), kind: sc.kind, name: sc.partName || KINDS[sc.kind],
     sign: sc.sign ? { text: sc.sign } : undefined,
-    voices: sc.rows.filter(r => !r.off).map(r => ({ id: uid('v'), inst: r.inst, label: r.label || instrument(r.inst).name, pattern: r.pattern })),
+    voices: sc.rows.filter(r => !r.off).flatMap(r => {
+      if (r.inst !== 'duo') return [{ id: uid('v'), inst: r.inst, label: r.label || instrument(r.inst).name, pattern: r.pattern }];
+      const d = splitDuo(r.pattern);
+      return [{ id: uid('v'), inst: 'graves', label: 'Graves', pattern: d.graves }, { id: uid('v'), inst: 'aigus', label: 'Aigus', pattern: d.aigus }];
+    }),
   };
   // les lignes d'un même instrument se suivent (plusieurs systèmes) : on les concatène
   const merged = [];
@@ -185,13 +189,14 @@ export async function onAction(act, el) {
       const r = sc.rows[+el.dataset.r];
       const b = parseBeats(r.pattern);
       const bi = +el.dataset.b, i = +el.dataset.i;
-      const cyc = CYCLES[instrument(r.inst).family] || CYCLES.group;
+      const cyc = r.inst === 'duo' ? ['.', 's', 'x', '2'] : CYCLES[instrument(r.inst).family] || CYCLES.group;
       const nxt = cyc[(cyc.indexOf(b[bi][i]) + 1) % cyc.length];
       b[bi][i] = nxt;
       r.pattern = beatsToPattern(b);
       el.textContent = GLYPH[nxt] || '';
       el.className = `c k-${nxt}`;
-      if (nxt !== '.') preview(r.inst, nxt);
+      if (nxt !== '.' && r.inst !== 'duo') preview(r.inst, nxt);
+      if (r.inst === 'duo') { if ('s2'.includes(nxt)) preview('graves', 's'); if ('x2'.includes(nxt)) preview('aigus', 'x'); }
       return true;
     }
     case 'scanplay': {
@@ -217,6 +222,7 @@ export async function onAction(act, el) {
       state.scan = null;
       toast('Partition enregistrée sur ce téléphone');
       state.scanFor = null;
+      state.scanDuo = null;
       return { go: `editeur--${song.id}--${part.id}` };
     }
   }
@@ -235,10 +241,10 @@ export async function onChange(el) {
       const lens = r.groups.flatMap(g => g.notes.filter(n => n.head).map(n => n.long));
       const agogo = lens.some(Boolean) && lens.some(l => !l);
       const hasS = r.groups.some(g => g.notes.some(n => n.head?.kind === 's'));
-      const inst = agogo ? 'agogo' : hasS ? 'surdo' : 'caixa';
-      return { inst, label: '', pattern: rowToPattern(r, instrument(inst).family), raw: r };
+      const inst = state.scanDuo ? 'duo' : agogo ? 'agogo' : hasS ? 'surdo' : 'caixa';
+      return { inst, label: '', pattern: readRow(r, inst), raw: r };
     });
-    state.scan = newScan({ rows: rows.length ? rows : [blankRow('surdo', sub)], img, result, sub, found: result.groups.length, ms: performance.now() - t0 });
+    state.scan = newScan({ rows: rows.length ? rows : [blankRow(state.scanDuo ? 'duo' : 'surdo', sub)], img, result, sub, found: result.groups.length, ms: performance.now() - t0 });
     if (!rows.length) toast('Aucune grille reconnue : complète la grille à la main ou reprends la photo.');
     return 'render';
   }
@@ -246,7 +252,8 @@ export async function onChange(el) {
     readForm();
     const r = state.scan.rows[+el.dataset.r];
     r.inst = el.value;
-    if (r.raw) r.pattern = rowToPattern(r.raw, instrument(r.inst).family);
+    if (r.raw) r.pattern = readRow(r.raw, r.inst);
+    else if (r.inst === 'duo') r.pattern = toDuo(r.pattern);
     return 'render';
   }
   if (el.dataset.act === 'rowlabel') { state.scan.rows[+el.dataset.r].label = el.value; return true; }
@@ -257,7 +264,12 @@ export async function onChange(el) {
   return false;
 }
 
+// Partition à deux sons : ■ = grave, toute autre frappe = aigu.
+const toDuo = p => p.replace(/[^|\s.]/g, c => ('sS2'.includes(c) ? (c === '2' ? '2' : 's') : 'x'));
+const readRow = (raw, inst) => (inst === 'duo' ? toDuo(rowToPattern(raw, 'surdo')) : rowToPattern(raw, instrument(inst).family));
+
 function newScan(extra) {
+  if (state.scanDuo) extra = { kind: 'break', partName: state.scanDuo.name, sign: state.scanDuo.sign, tempo: getSong(state.scanFor)?.tempo?.default || 120, ...extra };
   return { name: '', kind: 'tourne', partName: 'Tourne', sub: 4, tempo: 120, sign: '', songId: state.scanFor || '', found: 0, ...extra };
 }
 

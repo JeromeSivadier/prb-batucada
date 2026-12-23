@@ -2,9 +2,9 @@
 // lecture proposée, corrections (sensibilité, premier temps, frappes), écoute comparée, puis envoi à l'éditeur.
 
 import { engine, audioCtx, decode } from '../audio.js';
-import { detectOnsets, mergeSibilants, findPassages, readPassage, readOnce, classify, toPattern } from '../transcribe.js';
+import { detectOnsets, mergeSibilants, findPassages, readPassage, readOnce, readBreak, classify, classifyDuo, toPattern } from '../transcribe.js';
 import { INSTRUMENTS, GROUPS, instrument, CYCLES, STROKES, GLYPH } from '../instruments.js';
-import { parseBeats, compilePart } from '../model.js';
+import { parseBeats, compilePart, splitDuo } from '../model.js';
 import { esc, ICONS, toast, dialog } from '../ui.js';
 
 const MAX_S = 180;
@@ -30,7 +30,7 @@ export function openAudioImport(opt) {
   function render() {
     if (A.step === 'source') {
       root.innerHTML = `${head('Partition depuis un audio')}
-        <p class="muted">Un seul instrument, ou le rythme chanté. Répète le motif au moins deux fois : l’appli s’en sert pour trouver le tempo et corriger les frappes manquées.</p>
+        <p class="muted">${opt.duo ? 'Chante le break une fois, bien détaché : « poum » pour les graves, « tchac » pour les aigus. Un surdo et une caisse marchent aussi.' : 'Un seul instrument, ou le rythme chanté. Répète le motif au moins deux fois : l’appli s’en sert pour trouver le tempo et corriger les frappes manquées.'}</p>
         ${canRec ? `<button class="ai-rec" data-x="rec" aria-pressed="${!!rec}">${rec ? ICONS.stop : MIC}<span id="aiTime">${rec ? '0:00' : 'Enregistrer'}</span></button><div class="ai-level"><i id="aiLevel"></i></div>` : '<div class="notice">Le micro n’est pas accessible ici. L’import d’un fichier marche partout.</div>'}
         <div class="row" style="justify-content:center"><label class="btn">Choisir un fichier audio ou vidéo<input type="file" accept="audio/*,video/*" id="aiFile" hidden></label></div>`;
       return;
@@ -95,7 +95,8 @@ export function openAudioImport(opt) {
   }
   function analyse() {
     filterOnsets();
-    A.passages = findPassages(A.onsets);
+    // un break se lit d'un bloc : ses mesures se ressemblent, sans être des répétitions
+    A.passages = opt.duo ? [] : findPassages(A.onsets);
     A.done.clear();
     if (A.passages.length) pick(A.passages[0], 0); else pickRange(0, A.mono.length / A.buf.sampleRate);
   }
@@ -106,6 +107,7 @@ export function openAudioImport(opt) {
   }
   function pickRange(from, to) {
     const inside = A.onsets.filter(o => o.t >= from && o.t <= to);
+    if (opt.duo) { A.sel = { from, to, passage: null, i: -1 }; A.shift = 0; read(); return; }
     // une sélection à la main contient peut-être un motif répété
     const p = findPassages(inside, { minSim: 0.65 }).sort((a, b) => b.score - a.score)[0];
     const full = p && p.end - p.start > 0.6 * ((inside.at(-1)?.t ?? to) - (inside[0]?.t ?? from));
@@ -116,7 +118,7 @@ export function openAudioImport(opt) {
   function read() {
     const inside = A.onsets.filter(o => o.t >= A.sel.from - 0.06 && o.t <= A.sel.to + 0.06);
     const o = { sub: opt.sub, tempo: opt.tempo };
-    A.readings = (A.sel.passage ? readPassage(A.onsets, A.sel.passage, o) : readOnce(inside, o)).filter(r => r.notes.length).slice(0, 4);
+    A.readings = (opt.duo ? readBreak(inside, { ...o, perBar: opt.perBar }) : A.sel.passage ? readPassage(A.onsets, A.sel.passage, o) : readOnce(inside, o)).filter(r => r.notes.length).slice(0, 4);
     A.ri = 0;
   }
   const reading = () => A.readings[A.ri];
@@ -129,8 +131,8 @@ export function openAudioImport(opt) {
   function result() {
     const r = reading();
     if (!r) return null;
-    const c = classify(r.notes, A.timbres);
-    const st = strokesNow();
+    const c = opt.duo ? classifyDuo(r.notes) : classify(r.notes, A.timbres);
+    const st = opt.duo ? (A.swap ? ['x', 's'] : ['s', 'x']) : strokesNow();
     return { r, two: c.classes === 2, strokes: st, pattern: toPattern(r, { sub: opt.sub, strokes: st, labels: c.labels, shift: A.shift, perBar: opt.perBar }) };
   }
 
@@ -144,7 +146,7 @@ export function openAudioImport(opt) {
       <canvas class="ai-wave" id="aiWave" aria-label="Forme d’onde : glisser pour choisir un extrait"></canvas>
       <div class="row ai-pass">${A.passages.map((p, i) => `<button class="btn sm" data-x="pass" data-i="${i}" aria-pressed="${A.sel.i === i}">Passage ${i + 1} · ${clock(p.start)}${A.done.has(i) ? ' ✓' : ''}</button>`).join('')}
         <button class="btn sm ghost" data-x="all" aria-pressed="${A.sel.i === -1 && A.sel.from === 0}">Tout l’audio</button></div>
-      <p class="small muted">${A.passages.length ? `${A.passages.length} motif${A.passages.length > 1 ? 's répétés trouvés' : ' répété trouvé'}. ` : 'Aucun motif répété trouvé. '}Glisse sur l’onde pour choisir un autre extrait.</p>
+      <p class="small muted">${opt.duo ? '' : A.passages.length ? `${A.passages.length} motif${A.passages.length > 1 ? 's répétés trouvés' : ' répété trouvé'}. ` : 'Aucun motif répété trouvé. '}Glisse sur l’onde pour choisir un autre extrait.</p>
       ${res ? `<div class="ai-grid">${gridHTML(res.pattern)}</div>
       <div class="row"><button class="btn dark" data-x="play" data-m="both">${A.playing === 'both' ? 'Arrêter' : 'Comparer'}</button>
         <button class="btn" data-x="play" data-m="audio">${A.playing === 'audio' ? 'Arrêter' : 'Audio seul'}</button>
@@ -154,12 +156,12 @@ export function openAudioImport(opt) {
         <div><span class="field-t">Premier temps</span><div class="row"><button class="btn sm" data-x="shift" data-d="-1">← Avancer</button><button class="btn sm" data-x="shift" data-d="1">Retarder →</button></div></div>
         <label class="field">Sensibilité (à droite : garde les frappes douces)<input type="range" id="aiSens" min="0" max="1" step="0.05" value="${A.sens}"></label>
         <div><span class="field-t">Source</span><div class="row"><button class="btn sm" data-x="src" data-v="1" aria-pressed="${A.voice}">Voix</button><button class="btn sm" data-x="src" data-v="" aria-pressed="${!A.voice}">Instrument</button></div></div>
-        <div><span class="field-t">Frappes différentes</span><div class="row"><button class="btn sm" data-x="tim" data-n="1" aria-pressed="${!res.two}">Une seule</button><button class="btn sm" data-x="tim" data-n="2" aria-pressed="${res.two}">Deux</button></div></div>
-        <div class="grid2"><label class="field">${res.two ? 'Son grave ou sourd' : 'Frappe'}${strokeSel(0, res.strokes[0])}</label>${res.two ? `<label class="field">Son aigu ou clair${strokeSel(1, res.strokes[1])}</label>` : ''}</div>
+        ${opt.duo ? '<div><span class="field-t">■ poum, ✕ tchac</span><div class="row"><button class="btn sm" data-x="swap">Inverser grave et aigu</button></div></div>' : `<div><span class="field-t">Frappes différentes</span><div class="row"><button class="btn sm" data-x="tim" data-n="1" aria-pressed="${!res.two}">Une seule</button><button class="btn sm" data-x="tim" data-n="2" aria-pressed="${res.two}">Deux</button></div></div>
+        <div class="grid2"><label class="field">${res.two ? 'Son grave ou sourd' : 'Frappe'}${strokeSel(0, res.strokes[0])}</label>${res.two ? `<label class="field">Son aigu ou clair${strokeSel(1, res.strokes[1])}</label>` : ''}</div>`}
       </div>
       <div class="ai-dest">
-        <label class="field">Où la mettre<select id="aiDest"><option value="new">Nouvelle ligne</option>${opt.lines.map(l => `<option value="${esc(l.id)}" ${A.dest === l.id ? 'selected' : ''}>Remplacer « ${esc(l.name)} »</option>`).join('')}</select></label>
-        ${A.dest === 'new' ? `<div class="grid2"><label class="field">Instrument<select id="aiInst">${[...INSTRUMENTS, ...GROUPS].map(i => `<option value="${i.id}" ${A.inst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>
+        ${opt.duo ? '' : `<label class="field">Où la mettre<select id="aiDest"><option value="new">Nouvelle ligne</option>${opt.lines.map(l => `<option value="${esc(l.id)}" ${A.dest === l.id ? 'selected' : ''}>Remplacer « ${esc(l.name)} »</option>`).join('')}</select></label>`}
+        ${A.dest === 'new' && !opt.duo ? `<div class="grid2"><label class="field">Instrument<select id="aiInst">${[...INSTRUMENTS, ...GROUPS].map(i => `<option value="${i.id}" ${A.inst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>
         <label class="field">Niveau<select id="aiLevel2"><option value="">Tous les niveaux</option><option value="base" ${A.level === 'base' ? 'selected' : ''}>Base</option><option value="avance" ${A.level === 'avance' ? 'selected' : ''}>Avancé</option></select></label></div>` : ''}
         <label class="ed-check"><input type="checkbox" id="aiTempo" ${A.useTempo ? 'checked' : ''}> Régler aussi le morceau sur ${bpm(res.r)} bpm (actuel : ${opt.tempo})</label>
         <div class="row"><button class="btn red" data-x="insert">Mettre dans la partition</button><button class="btn ghost" data-x="again">Autre enregistrement</button></div>
@@ -238,13 +240,14 @@ export function openAudioImport(opt) {
     const res = result();
     if (!res) return;
     const { r, pattern } = res, ctx = audioCtx();
-    const voice = { id: 'ai', inst: A.inst, pattern };
-    engine.muted = new Set(mode === 'audio' ? ['ai'] : []);
+    const two = opt.duo && splitDuo(pattern);
+    const voices = two ? [{ id: 'ai', inst: 'graves', pattern: two.graves }, { id: 'ai2', inst: 'aigus', pattern: two.aigus }] : [{ id: 'ai', inst: A.inst, pattern }];
+    engine.muted = new Set(mode === 'audio' ? ['ai', 'ai2'] : []);
     engine.metronome = false;
     engine.onEnd = null;
     engine.setTempo(r.bpm);
     const song = { subdivision: opt.sub, beatsPerBar: opt.perBar, parts: [] };
-    engine.start({ next() { const c = compilePart(song, { kind: 'tourne', voices: [voice] }, {}); return { key: 'ai', part: null, length: c.length, events: c.events }; } });
+    engine.start({ next() { const c = compilePart(song, { kind: 'tourne', voices }, {}); return { key: 'ai', part: null, length: c.length, events: c.events }; } });
     startAt = engine.anchorTime;
     const cell = r.len / r.cells, span = Math.min(A.buf.duration - r.start, r.len * r.reps);
     const offset = (((-A.shift % r.cells) + r.cells) % r.cells) * cell;
@@ -290,6 +293,7 @@ export function openAudioImport(opt) {
     else if (x === 'reading') { A.ri = +el.dataset.i; A.shift = 0; }
     else if (x === 'shift') A.shift += +el.dataset.d;
     else if (x === 'src') { A.voice = !!el.dataset.v; analyse(); }
+    else if (x === 'swap') A.swap = !A.swap;
     else if (x === 'tim') A.timbres = +el.dataset.n;
     else if (x === 'insert') {
       const res = result();

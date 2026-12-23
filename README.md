@@ -20,6 +20,8 @@ Android d'abord, hors connexion, tout en local, aucune dépendance externe, budg
   ou à la souris, clavier sur PC (flèches, lettre de la frappe, Suppr, Espace, Ctrl+Z), mesures à copier / dupliquer, temps à redécouper,
   versions base / avancé, phrases enchaînées, nouvelles parties et nouveaux morceaux. Enregistrement automatique, annuler / rétablir.
   Un morceau de référence modifié est gardé à part sur l'appareil : « Revenir à la référence » efface les modifications.
+- **Break poum / tchac** : une seule grille à deux sons, chantée, écrite ou photographiée. Poum va à la ligne Graves (surdos, basse de
+  la timba), tchac à la ligne Aigus. « Options » permet de la répartir en une ligne par instrument.
 - **Partition depuis un audio** : micro ou fichier, instrument seul ou rythme chanté. L'appli repère les motifs répétés, en déduit
   le tempo et la grille, puis on corrige (sensibilité, premier temps, une ou deux frappes) en comparant à l'oreille.
 - **Signes** : répertoire des signes et quiz « quel break annonce ce signe ? », photo du geste possible pour chaque break.
