@@ -1,7 +1,8 @@
 // Partition depuis un audio : enregistrement au micro ou fichier, repérage des passages répétés,
 // lecture proposée, corrections (sensibilité, premier temps, frappes), écoute comparée, puis envoi à l'éditeur.
 
-import { engine, audioCtx, decode } from '../audio.js';
+import { engine, audioCtx, decode, instrumentVolume, setInstrumentVolume } from '../audio.js';
+import { settings } from '../store.js';
 import { detectOnsets, mergeSibilants, findPassages, readPassage, readOnce, readBreak, classify, classifyDuo, toPattern } from '../transcribe.js';
 import { INSTRUMENTS, GROUPS, instrument, CYCLES, STROKES, GLYPH } from '../instruments.js';
 import { parseBeats, compilePart, splitDuo } from '../model.js';
@@ -121,6 +122,7 @@ export function openAudioImport(opt) {
     A.readings = (opt.duo ? readBreak(inside, { ...o, perBar: opt.perBar }) : A.sel.passage ? readPassage(A.onsets, A.sel.passage, o) : readOnce(inside, o)).filter(r => r.notes.length).slice(0, 4);
     A.ri = 0;
   }
+  const muteNow = () => !opt.duo && instrumentVolume(A.inst) < 0.05;
   const reading = () => A.readings[A.ri];
   const fam = () => instrument(A.inst).family;
   // Une ligne à remplacer garde sa frappe la plus courante ; sinon, la frappe usuelle de l'instrument.
@@ -151,6 +153,7 @@ export function openAudioImport(opt) {
       <div class="row"><button class="btn dark" data-x="play" data-m="both">${A.playing === 'both' ? 'Arrêter' : 'Comparer'}</button>
         <button class="btn" data-x="play" data-m="audio">${A.playing === 'audio' ? 'Arrêter' : 'Audio seul'}</button>
         <button class="btn" data-x="play" data-m="grid">${A.playing === 'grid' ? 'Arrêter' : 'Grille seule'}</button></div>
+      ${muteNow() ? `<div class="notice">Le volume de « ${esc(instrument(A.inst).name)} » est à zéro dans les Réglages : la grille est muette. <button class="btn sm" data-x="unmute">Remettre le volume</button></div>` : ''}
       <div class="ai-set">
         <div><span class="field-t">Lecture du rythme</span><div class="row">${A.readings.map((r, i) => `<button class="btn sm" data-x="reading" data-i="${i}" aria-pressed="${A.ri === i}">${r.beats} temps à ${bpm(r)}</button>`).join('')}</div></div>
         <div><span class="field-t">Premier temps</span><div class="row"><button class="btn sm" data-x="shift" data-d="-1">← Avancer</button><button class="btn sm" data-x="shift" data-d="1">Retarder →</button></div></div>
@@ -287,6 +290,7 @@ export function openAudioImport(opt) {
     if (x === 'rec') { audioCtx(); rec ? rec.stop() : startRec(); return; }
     if (x === 'play') { play(el.dataset.m); return; }
     stopPlay();
+    if (x === 'unmute') { setInstrumentVolume(A.inst, 1); settings.set('vol:' + A.inst, 1); play('grid'); return; }
     if (x === 'again') { A.step = 'source'; A.peaks = null; }
     else if (x === 'pass') pick(A.passages[+el.dataset.i], +el.dataset.i);
     else if (x === 'all') pickRange(0, A.mono.length / A.buf.sampleRate);

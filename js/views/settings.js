@@ -3,7 +3,7 @@
 import { songs, me, isLocal } from '../state.js';
 import { settings, db } from '../store.js';
 import { INSTRUMENTS, RECORD, sampleKey } from '../instruments.js';
-import { preview, setSample, hasSample, decode, audioCtx, setInstrumentVolume } from '../audio.js';
+import { preview, setSample, hasSample, decode, audioCtx, setInstrumentVolume, isSilent } from '../audio.js';
 import { esc, toast, toWav, dialog } from '../ui.js';
 import { exportBase, download, readBackup, applyBackup, undoImport, canUndo, mediaSize } from '../backup.js';
 
@@ -70,7 +70,9 @@ function trim(buf) {
 }
 
 async function storeSample(key, arrayBuffer) {
-  const buf = trim(await decode(arrayBuffer));
+  const raw = await decode(arrayBuffer);
+  if (isSilent(raw)) throw new Error('silence');
+  const buf = trim(raw);
   setSample(key, buf);
   await db.put('blobs', 'sample:' + key, { blob: toWav(buf) });
 }
@@ -96,7 +98,7 @@ export async function onAction(act, el) {
           try {
             await storeSample(el.dataset.key, await new Blob(chunks).arrayBuffer());
             toast('Son enregistré');
-          } catch { toast('Son illisible, réessaie'); }
+          } catch (e) { toast(e.message === 'silence' ? 'Aucun son capté : l’ancien son est gardé. Vérifie le micro.' : 'Son illisible, réessaie'); }
           document.dispatchEvent(new CustomEvent('prb:render'));
         };
         rec.start();
@@ -174,7 +176,7 @@ export async function onChange(el) {
   if (el.id === 'setTours') { await settings.set('tours', Math.max(1, Math.min(8, +el.value || 2))); return true; }
   if (el.dataset.act === 'vol') { setInstrumentVolume(el.dataset.inst, +el.value); await settings.set('vol:' + el.dataset.inst, +el.value); return true; }
   if (el.dataset.act === 'sample' && el.files[0]) {
-    try { await storeSample(el.dataset.key, await el.files[0].arrayBuffer()); toast('Son importé'); } catch { toast('Format audio non reconnu'); }
+    try { await storeSample(el.dataset.key, await el.files[0].arrayBuffer()); toast('Son importé'); } catch (e) { toast(e.message === 'silence' ? 'Ce fichier est muet : l’ancien son est gardé' : 'Format audio non reconnu'); }
     return 'render';
   }
   if (el.dataset.act === 'import' && el.files[0]) {

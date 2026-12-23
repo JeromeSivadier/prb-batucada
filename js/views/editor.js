@@ -3,7 +3,7 @@
 // Tout est enregistré au fur et à mesure, avec annuler / rétablir.
 
 import { state, getSong, saveSong, me } from '../state.js';
-import { engine, audioCtx, preview } from '../audio.js';
+import { engine, audioCtx, preview, instrumentVolume } from '../audio.js';
 import { parseBeats, beatsToPattern, voiceBeats, compilePart, partLength, tourneOf, KINDS, uid, duoOf, mergeDuo, splitDuo } from '../model.js';
 import { INSTRUMENTS, GROUPS, instrument, CYCLES, STROKES, GLYPH, DUO, concerns } from '../instruments.js';
 import { esc, ICONS, toast, dialog, $, $$ } from '../ui.js';
@@ -333,6 +333,8 @@ function mix() { engine.muted = new Set(ed.solo && voice() ? part().voices.filte
 function toggle() { engine.playing ? stop() : start(); }
 function start() {
   audioCtx();
+  const off = [...new Set(part().voices.map(v => v.inst))].filter(i => instrumentVolume(i) < 0.05);
+  if (off.length) toast(`Volume à zéro dans les Réglages : ${off.map(i => instrument(i).name).join(', ')}`);
   mix();
   engine.setTempo(ed.song.tempo?.default || 120);
   engine.metronome = false;

@@ -42,7 +42,17 @@ export function setInstrumentVolume(inst, v) {
   if (SURDOS.includes(inst)) bus('surdo').gain.value = SURDOS.reduce((a, i) => a + bus(i).gain.value, 0) / SURDOS.length;
 }
 
+export const instrumentVolume = inst => instGain.get(inst)?.gain.value ?? 1;
+
+// Un enregistrement vide (micro coupé, fichier muet) rendrait l'instrument silencieux partout.
+export function isSilent(buffer) {
+  const d = buffer.getChannelData(0);
+  for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > 0.01) return false;
+  return true;
+}
+
 export function setSample(key, buffer) {
+  if (buffer && isSilent(buffer)) return; // on garde le son synthétisé
   if (buffer) samples.set(key, buffer); else samples.delete(key);
 }
 export const clearSamples = () => samples.clear();
