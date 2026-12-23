@@ -26,6 +26,14 @@ export function go(to) {
   if (location.hash.slice(1) === to) route(); else location.hash = to;
 }
 
+// Nouvelle version installée en arrière-plan : on recharge dès que cela ne coupe rien.
+let updateReady = false;
+function onUpdate() {
+  updateReady = true;
+  if (engine.playing || document.querySelector('dialog[open]') || ['editeur', 'scanner'].includes(state.view)) toast('Nouvelle version prête : elle s’ouvrira au prochain changement d’écran');
+  else location.reload();
+}
+
 async function route() {
   const { view, songId, partId } = parseHash();
   // quitter l'éditeur : la dernière modification doit être enregistrée avant l'écran suivant
@@ -40,6 +48,7 @@ async function route() {
   if (songId) state.songId = songId;
   if (view === 'lecteur') { state.partId = partId || null; if (partId) state.mode = 'partie'; }
   if (view === 'editeur') editor.open(songId, partId);
+  if (updateReady) { location.reload(); return; }
   render();
   window.scrollTo(0, 0);
 }
@@ -266,7 +275,11 @@ async function boot() {
   route();
   if (!me().inst) setTimeout(profileDialog, 400);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('./sw.js').catch(() => { /* hors PWA (aperçu) : pas de cache hors ligne */ });
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', onUpdate, { once: true });
+    navigator.serviceWorker.register('./sw.js').then(reg => {
+      // l'appli installée reste souvent ouverte des jours : on cherche une mise à jour à chaque retour dessus
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => { /* hors PWA (aperçu) : pas de cache hors ligne */ });
   }
 }
 

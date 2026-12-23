@@ -36,7 +36,7 @@ export function settingsView() {
     </div>
     <div id="dbUndo" class="set-undo"></div>
     <h2 style="margin-top:24px">À propos</h2>
-    <p class="small muted">PRB Batucada. Application installable, tout fonctionne hors connexion, aucune donnée ne quitte le téléphone. Code et dépendances : aucune bibliothèque externe.</p>
+    <p class="small muted">PRB Batucada. Application installable, tout fonctionne hors connexion, aucune donnée ne quitte le téléphone. Code et dépendances : aucune bibliothèque externe. <span id="appVersion"></span></p>
   </div>`;
 }
 
@@ -130,6 +130,8 @@ function restoreVolumes() {
 
 export async function afterRender() {
   const [{ count, bytes }, undo] = await Promise.all([mediaSize(), canUndo()]);
+  const ver = document.querySelector('#appVersion');
+  if (ver && 'caches' in window) caches.keys().then(k => { const v = k.find(x => x.startsWith('prb-')); if (v) ver.textContent = `Version ${v.slice(4)}.`; }).catch(() => {});
   const size = document.querySelector('#dbSize'), u = document.querySelector('#dbUndo');
   if (size) size.textContent = count ? `(${count} fichier${count > 1 ? 's' : ''}, ${(bytes / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo)` : '(aucun pour l’instant)';
   if (u && undo) u.innerHTML = `<button class="btn sm ghost" data-act="undoimport">Annuler le rechargement du ${new Date(undo).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</button>`;

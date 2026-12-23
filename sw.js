@@ -10,7 +10,9 @@ const FILES = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // `reload` : sans cela, le navigateur peut ressortir de son cache HTTP (10 min sur GitHub Pages) les fichiers
+  // de l'ancienne version, et la nouvelle s'installerait avec un contenu périmé.
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
