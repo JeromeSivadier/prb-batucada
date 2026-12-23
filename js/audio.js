@@ -45,6 +45,7 @@ export function setInstrumentVolume(inst, v) {
 export function setSample(key, buffer) {
   if (buffer) samples.set(key, buffer); else samples.delete(key);
 }
+export const clearSamples = () => samples.clear();
 export const hasSample = key => samples.has(key);
 
 export async function decode(arrayBuffer) {

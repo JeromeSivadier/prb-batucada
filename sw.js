@@ -5,6 +5,7 @@ const FILES = [
   './js/app.js', './js/state.js', './js/store.js', './js/audio.js', './js/model.js', './js/songs.js',
   './js/instruments.js', './js/conductor.js', './js/omr.js', './js/ui.js',
   './js/views/player.js', './js/views/scan.js', './js/views/settings.js', './js/views/signs.js',
+  './js/transcribe.js', './js/backup.js', './js/views/editor.js', './js/views/audio-import.js', './css/editor.css',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 

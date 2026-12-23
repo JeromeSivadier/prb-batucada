@@ -1,15 +1,14 @@
 // Lecteur de révision : grille synchronisée, tempo, boucle de mesures, isolement d'un pupitre,
 // morceau complet et mestre virtuel.
 
-import { state, getSong, me, saveSong, signPhoto, setSignPhoto } from '../state.js';
+import { state, getSong, me, signPhoto, setSignPhoto } from '../state.js';
 import { settings } from '../store.js';
-import { engine, audioCtx, preview } from '../audio.js';
-import { voiceBeats, selectVoices, partLength, KINDS, beatsToPattern, parseBeats, findPart, tourneOf, uid } from '../model.js';
-import { instrument, concerns, CYCLES, STROKES, isGroup } from '../instruments.js';
+import { engine, audioCtx } from '../audio.js';
+import { voiceBeats, selectVoices, partLength, KINDS, findPart, tourneOf } from '../model.js';
+import { instrument, concerns, STROKES, GLYPH } from '../instruments.js';
 import { loopConductor, planConductor, mestreConductor } from '../conductor.js';
 import { esc, ICONS, signHTML, toast, $, $$ } from '../ui.js';
 
-const GLYPH = { s: '■', S: '■', o: '●', O: '●', x: '✕', X: '✕', b: 'B', f: 'ƒ', g: '•', h: '▲', l: '▼' };
 let cellIdx = [];
 let shown = null; // { part, voices, length }
 let conductor = null;
@@ -40,7 +39,6 @@ export function playerView() {
     <div class="row">${breaks.map(b => `<button class="btn" data-act="call" data-part="${b.id}">${esc(b.name)}</button>`).join('')}
       <button class="btn red" data-act="callfin">Break de fin</button>
       <button class="btn sm" data-act="auto" aria-pressed="${!!settings.get('autoMestre', false)}">Mestre automatique</button></div>` : '';
-  const editable = state.editing && song.origin !== 'drive';
   return `
   <div class="player-head"><div class="wrap">
     <div class="row" style="justify-content:space-between">
@@ -71,10 +69,9 @@ export function playerView() {
     ${mestre}
     <div class="callout" id="callout" hidden></div>
     <div id="partInfo">${partInfo(song, part)}</div>
-    <div id="grid" class="${editable ? 'editor' : ''}">${gridHTML(song, part)}</div>
+    <div id="grid">${gridHTML(song, part)}</div>
     <p class="legend"><b>M</b> muet : coupe la ligne · <b>S</b> solo : n’entendre qu’elle</p>
-    ${song.origin !== 'drive' ? `<div class="row" style="margin:16px 0"><button class="btn" data-act="edit" aria-pressed="${state.editing}">${state.editing ? 'Terminer la modification' : 'Modifier la grille'}</button></div>` : `<p class="small muted" style="margin:16px 0">Morceau de référence (Drive) en lecture seule. Pour le modifier, crée une copie perso depuis la fiche du morceau.</p>`}
-    ${editable ? `<div class="notice">Touche une case pour changer la frappe. Les symboles suivent la famille de l’instrument : ${esc(Object.entries(STROKES).filter(([k]) => k !== '.').map(([k, v]) => `${GLYPH[k] || k} ${v.label}`).join(' · '))}.</div>` : ''}
+    <div class="row" style="margin:16px 0"><button class="btn" data-act="edit">Modifier cette partition</button></div>
   </div>`;
 }
 
@@ -100,7 +97,6 @@ export function gridHTML(song, part) {
   const perSys = window.innerWidth >= 760 ? 2 : 1;
   const bars = Math.ceil(L / bpb);
   const my = me().inst;
-  const editable = state.editing && song.origin !== 'drive';
   const beatsOf = voices.map(v => voiceBeats(v));
   cellIdx = voices.map(() => []);
   let html = '';
@@ -124,9 +120,7 @@ export function gridHTML(song, part) {
           html += `<div class="beat ${k === 0 ? 'bar1' : ''}">` + tok.map((st, i) => {
             const cls = `c k-${st} ${rep ? 'rep' : ''} ${STROKES[st]?.accent ? 'acc' : ''}`;
             const g = GLYPH[st] || '';
-            return editable && !v.seq && !rep
-              ? `<button class="${cls}" data-act="cell" data-vi="${vi}" data-b="${b}" data-i="${i}" id="c${vi}_${b}_${i}" aria-label="Temps ${b + 1}, case ${i + 1}">${g}</button>`
-              : `<span class="${cls}" id="c${vi}_${b}_${i}">${g}</span>`;
+            return `<span class="${cls}" id="c${vi}_${b}_${i}">${g}</span>`;
           }).join('') + '</div>';
         }
       }
@@ -324,28 +318,7 @@ export async function onAction(act, el, ev) {
       await settings.set('autoMestre', !settings.get('autoMestre', false));
       return 'render-restart';
     case 'edit':
-      state.editing = !state.editing;
-      if (engine.playing) stop();
-      return 'render';
-    case 'cell': {
-      const part = findPart(song, state.partId);
-      const v = shown.voices[+el.dataset.vi];
-      const beats = parseBeats(v.pattern);
-      const b = +el.dataset.b, i = +el.dataset.i;
-      const fam = instrument(v.inst).family;
-      const cyc = CYCLES[fam] || CYCLES.group;
-      const cur = beats[b][i];
-      const nxt = cyc[(cyc.indexOf(cur) + 1) % cyc.length];
-      beats[b][i] = nxt;
-      v.pattern = beatsToPattern(beats, song.beatsPerBar);
-      const pv = part.voices.find(x => x.id === v.id);
-      if (pv) pv.pattern = v.pattern;
-      el.textContent = GLYPH[nxt] || '';
-      el.className = `c k-${nxt} ${STROKES[nxt]?.accent ? 'acc' : ''}`;
-      if (nxt !== '.') preview(v.inst, nxt);
-      await saveSong(song);
-      return true;
-    }
+      return { go: `editeur--${song.id}--${state.partId}` };
     case 'signphoto-del':
       await setSignPhoto(song.id, state.partId, null);
       return 'render';

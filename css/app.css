@@ -1,3 +1,4 @@
+@import './editor.css';
 :root {
   color-scheme: light dark;
   --bg: light-dark(#ffffff, #0b0b0b);

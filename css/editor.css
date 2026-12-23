@@ -1,0 +1,90 @@
+/* Éditeur de partitions et transcription audio */
+.ed { padding-bottom: 150px }
+.ed-top { position: sticky; top: 0; z-index: 12; background: var(--bg); border-bottom: 1px solid var(--line) }
+.ed-top .wrap { display: flex; align-items: center; gap: 8px; min-height: 60px }
+.ed-top .btn.ghost { max-width: 38vw; justify-content: flex-start }
+.ed-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ed-tools { margin-inline-start: auto; display: flex; gap: 6px; align-items: center; flex: none }
+.ed-tools .btn { min-height: 44px; min-width: 40px }
+.play.ed-play { width: 46px; height: 46px; box-shadow: none }
+.play.ed-play svg { width: 24px; height: 24px }
+#edSaved { white-space: nowrap; overflow: hidden }
+@media (max-width: 599px) { #edSaved { position: absolute; clip-path: inset(50%); width: 1px } }
+.ed-parts { display: flex; gap: 6px; overflow-x: auto; padding: 12px 0 8px; scrollbar-width: none }
+.ed-parts .btn { flex: none }
+.ed-parthead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px }
+.ed-parthead h2 { margin: 0 }
+.ed-add { margin: 12px 0 24px }
+.ed-mic, .ai-rec svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; flex: none }
+
+.ed-voice { display: grid; gap: 6px; width: 100%; text-align: start; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin: 0 0 8px }
+.ed-voice.open { border-color: var(--red); padding: 10px }
+.ed-vname { display: flex; gap: 8px; align-items: center }
+.ed-vname b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ed-vhead { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center }
+.ed-vhead .ed-vname b { font-family: var(--font-t); font-size: 20px }
+.ed-mini { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); row-gap: 3px }
+.ed-mini > span { display: flex; border-inline-start: 1px solid var(--line) }
+.ed-mini > span.bar1 { border-inline-start: 2px solid var(--ink) }
+.ed-mini i { flex: 1 1 0; font: 10px/16px var(--font); text-align: center; background: var(--cell); height: 16px; overflow: hidden }
+@media (min-width: 1000px) { .ed-mini { grid-template-columns: repeat(16, minmax(0, 1fr)) } .ed-mini i { font-size: 11px; line-height: 20px; height: 20px } }
+.ed-phrases { display: flex; flex-wrap: wrap; gap: 6px }
+
+.ed-bars { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) }
+@media (min-width: 900px) { .ed-bars { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.ed-barhead button { background: none; border: 0; color: var(--mute); font-size: 13px; padding: 6px 4px; min-height: 32px }
+.ed-menu { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 8px }
+.ed-beats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px }
+@media (min-width: 600px) { .ed-beats { grid-template-columns: repeat(4, minmax(0, 1fr)) } }
+.ed-beat { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--cell); touch-action: pan-y; user-select: none; -webkit-user-select: none }
+.ed-beat.odd { border-style: dashed; border-color: var(--red) }
+.ed-c { flex: 1 1 0; min-width: 0; height: 46px; display: grid; place-items: center; padding: 0; border: 0; border-inline-start: 1px solid var(--line); background: none; color: var(--ink); font: 19px/1 var(--font); position: relative; touch-action: pan-y }
+.ed-c:first-child { border-inline-start: 0; background: var(--bg3) }
+.ed-c.cur { box-shadow: inset 0 0 0 2px var(--ink) }
+.ed-c.now { background: var(--red); color: #fff }
+.ed-c.acc::after, .ed-palette b.acc::after { content: '>'; position: absolute; top: 2px; font-size: 11px; color: var(--red2) }
+@media (hover: hover) { button.ed-c:hover { background: color-mix(in srgb, var(--red) 18%, var(--cell)) } }
+
+.ed-dock { position: fixed; inset: auto 0 calc(60px + env(safe-area-inset-bottom)) 0; z-index: 15; background: var(--bg); border-top: 1px solid var(--line); padding: 8px 0 }
+.ed-palette { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none }
+.ed-palette button { flex: 0 0 auto; min-width: 56px; max-width: 84px; display: grid; justify-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg2); padding: 6px 6px 5px; min-height: 54px }
+.ed-palette b { font-size: 20px; line-height: 1; position: relative; padding: 0 8px }
+.ed-palette b.acc::after { top: -6px; right: -2px }
+.ed-palette span { font-size: 11px; line-height: 1.1; text-align: center }
+.ed-palette button[aria-pressed=true] { background: var(--red); border-color: var(--red); color: #fff }
+.ed-palette button[aria-pressed=true] b.acc::after { color: #fff }
+.ed-dock p { margin: 6px 0 0 }
+
+.ed-check { display: flex; gap: 10px; align-items: center; margin: 12px 0; font-size: 14px }
+.ed-check input { width: 22px; height: 22px; accent-color: var(--red); flex: none }
+.field-t { font-size: 14px; font-weight: 600; margin: 12px 0 6px; display: block }
+.ed-picks { display: flex; flex-wrap: wrap; gap: 6px }
+.ed-picks input { position: absolute; opacity: 0 }
+.ed-picks span { display: block; padding: 9px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg2); cursor: pointer }
+.ed-picks input:checked + span { background: var(--on); color: var(--bg) }
+.ed-picks input:focus-visible + span { outline: 3px solid var(--red); outline-offset: 2px }
+
+/* fenêtre « depuis un audio » */
+dialog.ed-audio { width: min(96vw, 860px); max-height: 94dvh }
+.ai-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px }
+.ai-head h2 { margin: 0 }
+.ai-rec { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 96px; border: 0; border-radius: 14px; background: var(--red); color: #fff; font-weight: 600; font-size: 18px }
+.ai-rec svg { width: 34px; height: 34px }
+.ai-rec[aria-pressed=true] { background: #0b0b0b; border: 2px solid var(--red) }
+.ai-rec[aria-pressed=true] svg { fill: #fff; stroke: none }
+.ai-level { height: 8px; border-radius: 4px; background: var(--bg3); overflow: hidden; margin: 10px 0 16px }
+.ai-level i { display: block; height: 100%; width: 0; background: var(--red) }
+.ai-wave { width: 100%; height: 96px; display: block; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; touch-action: pan-y; cursor: crosshair; color: var(--ink) }
+.ai-pass { margin: 8px 0 }
+.ai-grid { display: grid; gap: 6px; margin: 8px 0 12px }
+@media (min-width: 700px) { .ai-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.ai-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px }
+.ai-bar .ed-c { height: 32px; font-size: 14px; font-style: normal }
+.ai-set { display: grid; gap: 12px; margin: 14px 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: end }
+.ai-set .field-t { margin-top: 0 }
+.ai-set input[type=range] { width: 100%; accent-color: var(--red); height: 32px }
+.ai-dest { border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 10px }
+.ai-dest .ed-check { margin: 0 }
+.set-undo { margin-top: 10px }
+.db-list { padding-inline-start: 20px; margin: 0 0 10px }
+.db-list li { margin-bottom: 6px }

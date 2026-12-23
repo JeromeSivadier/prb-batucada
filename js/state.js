@@ -2,7 +2,7 @@
 
 import { LIBRARY } from './songs.js';
 import { db, settings } from './store.js';
-import { setSample, hasSample, decode } from './audio.js';
+import { setSample, hasSample, clearSamples, decode } from './audio.js';
 import { RENAMED, sampleKey } from './instruments.js';
 
 export const state = {
@@ -14,8 +14,8 @@ export const state = {
   focus: 'tous',       // tous | moi | sans-moi
   muted: new Set(),
   soloed: new Set(),
-  editing: false,
   scan: null,
+  scanFor: null,       // morceau proposé d'office après un scan
 };
 
 export let songs = [];
@@ -34,8 +34,13 @@ export async function loadAll() {
   const inst = settings.get('inst');
   if (RENAMED[inst]) await settings.set('inst', RENAMED[inst]);
   const user = (await db.all('songs').catch(() => [])).map(([, s]) => migrate(s));
-  songs = [...LIBRARY.map(s => structuredClone(s)), ...user];
+  // Un morceau de référence modifié sur ce téléphone garde son identifiant et remplace la version livrée.
+  const byId = new Map(user.map(s => [s.id, s]));
+  songs = [...LIBRARY.map(s => byId.get(s.id) || structuredClone(s)), ...user.filter(s => !REF.has(s.id))];
   // samples personnels
+  clearSamples();
+  photoUrls.forEach(u => URL.revokeObjectURL(u));
+  photoUrls.clear();
   const blobs = await db.all('blobs').catch(() => []);
   const current = k => sampleKey(k.slice(7)) === k.slice(7);
   blobs.sort(([a], [b]) => current(b) - current(a)); // les clés actuelles d'abord : un ancien son ne les remplace pas
@@ -52,8 +57,37 @@ export async function loadAll() {
 
 export const getSong = id => songs.find(s => s.id === id);
 
+// --- morceaux de référence (livrés avec l'appli) et leurs modifications locales
+const REF = new Map(LIBRARY.map(s => [s.id, s]));
+export const refSong = id => REF.get(id);
+export const isRef = song => REF.has(song.id);
+// Contenu musical d'un morceau, sans les champs de gestion : sert à savoir s'il a vraiment changé.
+export function content(song) {
+  const { edited, base, updatedAt, createdAt, ...rest } = song;
+  return JSON.stringify(rest, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+}
+export function hash(text) {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+export const isLocal = song => !isRef(song) || !!song.edited;
+// La référence livrée a évolué depuis que ce morceau a été modifié ici.
+export const refMoved = song => !!song.edited && isRef(song) && song.base !== hash(content(refSong(song.id)));
+
+export async function revertSong(id) {
+  await db.del('songs', id).catch(() => {});
+  const i = songs.findIndex(s => s.id === id);
+  if (i >= 0 && REF.has(id)) songs[i] = structuredClone(REF.get(id));
+}
+
 export async function saveSong(song) {
   migrate(song);
+  if (isRef(song)) {
+    const ref = content(refSong(song.id));
+    if (content(song) === ref) { delete song.edited; delete song.base; await revertSong(song.id); return; }
+    if (!song.edited) { song.edited = true; song.base = hash(ref); }
+  }
   song.updatedAt = Date.now();
   const i = songs.findIndex(s => s.id === song.id);
   if (i >= 0) songs[i] = song; else songs.push(song);

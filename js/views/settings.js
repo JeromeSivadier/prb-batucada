@@ -1,17 +1,18 @@
 // Réglages : pupitre et niveau, volumes, sons personnels (admin), sauvegarde des données.
 
-import { state, songs, me, saveSong, loadAll } from '../state.js';
+import { songs, me, isLocal } from '../state.js';
 import { settings, db } from '../store.js';
 import { INSTRUMENTS, RECORD, sampleKey } from '../instruments.js';
 import { preview, setSample, hasSample, decode, audioCtx, setInstrumentVolume } from '../audio.js';
-import { esc, toast, toWav, $ } from '../ui.js';
+import { esc, toast, toWav, dialog } from '../ui.js';
+import { exportBase, download, readBackup, applyBackup, undoImport, canUndo, mediaSize } from '../backup.js';
 
 let rec = null;
 
 export function settingsView() {
   const m = me();
   const canRec = !!navigator.mediaDevices?.getUserMedia && 'MediaRecorder' in window;
-  const user = songs.filter(s => s.origin !== 'drive');
+  const user = songs.filter(isLocal);
   return `<div class="wrap">
     <h1 style="margin-top:18px">Réglages</h1>
     <h2>Mon pupitre</h2>
@@ -26,15 +27,16 @@ export function settingsView() {
     ${canRec ? '' : '<div class="notice">Le micro n’est pas accessible dans cette fenêtre : l’enregistrement direct marche une fois l’appli installée sur le téléphone. L’import de fichier marche partout.</div>'}
     <div class="list">${INSTRUMENTS.filter(i => i.id !== 'surdo').map(i => instRow(i, canRec)).join('')}</div>
 
-    <h2>Mes données</h2>
-    <p class="muted">${user.length} morceau(x) scanné(s) ou modifié(s) sur ce téléphone. Les morceaux du Drive restent la référence et ne sont jamais modifiés.</p>
+    <h2>Base de données</h2>
+    <p class="muted">Tout ce que contient l’appli sur cet appareil, dans un seul fichier : ${songs.length} morceaux (dont ${user.length} créé${user.length > 1 ? 's' : ''} ou modifié${user.length > 1 ? 's' : ''} ici), réglages, sons enregistrés et photos des signes. Recharge-le sur un autre téléphone ou sur PC pour retrouver la même chose.</p>
+    <label class="ed-check"><input type="checkbox" id="dbMedia" checked> <span>Inclure les sons et les photos <span class="muted" id="dbSize"></span></span></label>
     <div class="row">
-      <button class="btn" data-act="export">Copier la sauvegarde</button>
-      <button class="btn" data-act="exportfile">Télécharger la sauvegarde</button>
-      <label class="btn">Restaurer une sauvegarde<input type="file" accept="application/json,.json" data-act="import" hidden></label>
+      <button class="btn red" data-act="exportfile">Télécharger la base</button>
+      <label class="btn">Recharger une base<input type="file" accept="application/json,.json" data-act="import" hidden></label>
     </div>
+    <div id="dbUndo" class="set-undo"></div>
     <h2 style="margin-top:24px">À propos</h2>
-    <p class="small muted">PRB Batucada, premier jet. Application installable, tout fonctionne hors connexion, aucune donnée ne quitte le téléphone. Code et dépendances : aucune bibliothèque externe.</p>
+    <p class="small muted">PRB Batucada. Application installable, tout fonctionne hors connexion, aucune donnée ne quitte le téléphone. Code et dépendances : aucune bibliothèque externe.</p>
   </div>`;
 }
 
@@ -104,22 +106,64 @@ export async function onAction(act, el) {
       } catch { toast('Micro refusé'); rec = null; }
       return true;
     }
-    case 'export':
-      try { await navigator.clipboard.writeText(backup()); toast('Sauvegarde copiée'); } catch { toast('Copie refusée par le navigateur'); }
-      return true;
     case 'exportfile': {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([backup()], { type: 'application/json' }));
-      a.download = `prb-sauvegarde-${new Date().toLocaleDateString('fr-FR').replace(/\//g, '-')}.json`;
-      a.click();
+      const media = document.querySelector('#dbMedia').checked;
+      const d = new Date(), p = n => String(n).padStart(2, '0');
+      try {
+        download(await exportBase({ media }), `prb-base-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`);
+        toast('Base téléchargée');
+      } catch { toast('Téléchargement impossible. Réessaie sans les sons et les photos.'); }
       return true;
     }
+    case 'undoimport':
+      await undoImport();
+      restoreVolumes();
+      toast('Base d’avant le rechargement remise en place');
+      return 'render-all';
   }
   return false;
 }
 
-function backup() {
-  return JSON.stringify({ app: 'prb-batucada', version: 1, date: new Date().toISOString(), songs: songs.filter(s => s.origin !== 'drive') }, null, 1);
+function restoreVolumes() {
+  for (const i of INSTRUMENTS.filter(i => i.id !== 'surdo')) setInstrumentVolume(i.id, settings.get('vol:' + i.id, 1));
+}
+
+export async function afterRender() {
+  const [{ count, bytes }, undo] = await Promise.all([mediaSize(), canUndo()]);
+  const size = document.querySelector('#dbSize'), u = document.querySelector('#dbUndo');
+  if (size) size.textContent = count ? `(${count} fichier${count > 1 ? 's' : ''}, ${(bytes / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo)` : '(aucun pour l’instant)';
+  if (u && undo) u.innerHTML = `<button class="btn sm ghost" data-act="undoimport">Annuler le rechargement du ${new Date(undo).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</button>`;
+}
+
+// Montre ce que contient le fichier avant de toucher à la base.
+function importDialog(b) {
+  const by = k => b.songs.filter(s => s.status === k);
+  const names = l => l.map(s => esc(s.song.name)).join(', ');
+  const n = (c, un, plus) => `${c} ${c > 1 ? plus : un}`;
+  const lines = [
+    by('nouveau').length && `<li><b>${n(by('nouveau').length, 'nouveau morceau', 'nouveaux morceaux')}</b> : ${names(by('nouveau'))}</li>`,
+    by('modifie').length && `<li><b>${n(by('modifie').length, 'morceau différent', 'morceaux différents')}</b>, remplacé${by('modifie').length > 1 ? 's' : ''} par la version du fichier : ${names(by('modifie'))}</li>`,
+    by('identique').length + by('reference').length > 0 && `<li>${n(by('identique').length + by('reference').length, 'morceau déjà à jour', 'morceaux déjà à jour')}</li>`,
+    b.blobs.length && `<li>${n(b.blobs.length, 'son ou photo', 'sons et photos')}</li>`,
+    b.settings && '<li>Réglages (pupitre, volumes, tempos)</li>',
+  ].filter(Boolean).join('');
+  const drop = songs.filter(s => isLocal(s) && !b.songs.some(x => x.song.id === s.id && !x.untouched));
+  dialog(`<h2>Recharger cette base ?</h2>
+    ${b.date ? `<p class="muted">Fichier du ${esc(new Date(b.date).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}</p>` : ''}
+    <ul class="db-list">${lines || '<li>Rien à recharger.</li>'}</ul>
+    ${b.errors.length ? `<div class="notice"><b>${n(b.errors.length, 'morceau ignoré', 'morceaux ignorés')}, illisible${b.errors.length > 1 ? 's' : ''} :</b><br>${b.errors.map(esc).join('<br>')}</div>` : ''}
+    <div class="row" style="margin-top:14px"><button class="btn red" data-m="fusion">Ajouter à ma base</button>
+      ${b.scope === 'base' ? '<button class="btn" data-m="remplacer">Remplacer toute ma base</button>' : ''}<button class="btn ghost" data-m="">Annuler</button></div>
+    ${b.scope === 'base' ? `<p class="small muted" style="margin-top:10px">${drop.length ? `« Remplacer » efface aussi ce qui n’est pas dans le fichier : ${drop.map(s => esc(s.name)).join(', ')}. ` : ''}Tu pourras annuler le rechargement depuis cet écran.</p>` : ''}`, d => {
+    d.addEventListener('click', async ev => {
+      const m = ev.target.closest('[data-m]');
+      if (!m) return;
+      d.close();
+      if (!m.dataset.m) return;
+      try { await applyBackup(b, m.dataset.m); restoreVolumes(); toast('Base rechargée'); } catch { toast('Le rechargement a échoué. Utilise « Annuler le rechargement » pour revenir en arrière.'); }
+      document.dispatchEvent(new CustomEvent('prb:render'));
+    });
+  });
 }
 
 export async function onChange(el) {
@@ -132,13 +176,10 @@ export async function onChange(el) {
     return 'render';
   }
   if (el.dataset.act === 'import' && el.files[0]) {
-    try {
-      const data = JSON.parse(await el.files[0].text());
-      if (data.app !== 'prb-batucada' || !Array.isArray(data.songs)) throw new Error();
-      for (const s of data.songs) if (s?.id && Array.isArray(s.parts)) await saveSong(s);
-      toast(`${data.songs.length} morceau(x) restauré(s)`);
-    } catch { toast('Fichier de sauvegarde invalide'); }
-    return 'render';
+    const file = el.files[0];
+    el.value = '';
+    try { importDialog(readBackup(await file.text())); } catch (e) { toast(e.message); }
+    return true;
   }
   return false;
 }

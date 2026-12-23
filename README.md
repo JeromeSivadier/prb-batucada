@@ -16,12 +16,17 @@ Android d'abord, hors connexion, tout en local, aucune dépendance externe, budg
   puis retour à la tourne. Le mode automatique choisit les breaks au hasard après 2 à 4 tours.
 - **Scan** : photo d'une grille, reconnaissance locale (hampes, têtes ■ ● ✕, hampes longues/courtes de l'agogô),
   validation case par case, choix de l'instrument par ligne, écoute immédiate, enregistrement sur le téléphone.
-  Partir d'une grille vierge est aussi possible.
+- **Édition** : tous les morceaux se modifient dans l'appli (« Modifier les partitions »). Palette de frappes, peinture au doigt
+  ou à la souris, clavier sur PC (flèches, lettre de la frappe, Suppr, Espace, Ctrl+Z), mesures à copier / dupliquer, temps à redécouper,
+  versions base / avancé, phrases enchaînées, nouvelles parties et nouveaux morceaux. Enregistrement automatique, annuler / rétablir.
+  Un morceau de référence modifié est gardé à part sur l'appareil : « Revenir à la référence » efface les modifications.
+- **Partition depuis un audio** : micro ou fichier, instrument seul ou rythme chanté. L'appli repère les motifs répétés, en déduit
+  le tempo et la grille, puis on corrige (sensibilité, premier temps, une ou deux frappes) en comparant à l'oreille.
 - **Signes** : répertoire des signes et quiz « quel break annonce ce signe ? », photo du geste possible pour chaque break.
 - **Sons** : tout est synthétisé (Web Audio). On peut enregistrer ou importer un minimum de sons par instrument
   (`RECORD` dans `instruments.js`) ; les autres frappes en sont déduites (`DERIVE` dans `audio.js`).
-- **Données** : sauvegarde et restauration en JSON. Les morceaux du Drive sont en lecture seule ; « Créer une copie perso »
-  permet de modifier une grille.
+- **Base de données** : tout le contenu de l'appareil (morceaux, réglages, sons, photos) se télécharge en un fichier JSON et se recharge
+  à chaud, en ajout ou en remplacement, avec aperçu avant et annulation après. Un morceau seul se télécharge depuis sa fiche.
 
 ## Choix techniques
 
@@ -39,8 +44,10 @@ Capacitor.
 | `js/audio.js` | Synthèse des frappes, samples perso, séquenceur à anticipation (planification Web Audio) |
 | `js/conductor.js` | Enchaînement : boucle, morceau complet, mestre virtuel |
 | `js/omr.js` | Reconnaissance de grille manuscrite (aucune dépendance) |
+| `js/transcribe.js` | Audio vers grille : attaques, motifs répétés, tempo, calage (sans DOM, testable dans Node) |
+| `js/backup.js` | Export, vérification et rechargement de la base |
 | `js/store.js`, `js/state.js` | IndexedDB (morceaux perso, sons, photos de signes, réglages) |
-| `js/views/*` | Écrans : lecteur, scan, signes, réglages |
+| `js/views/*` | Écrans : lecteur, éditeur, import audio, scan, signes, réglages |
 | `sw.js`, `manifest.webmanifest` | Installation et mode hors connexion |
 
 ### Modèle de données

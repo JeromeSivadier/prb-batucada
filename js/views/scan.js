@@ -2,13 +2,12 @@
 
 import { state, songs, getSong, saveSong } from '../state.js';
 import { analyze, rowToPattern } from '../omr.js';
-import { INSTRUMENTS, GROUPS, instrument, CYCLES, STROKES } from '../instruments.js';
+import { INSTRUMENTS, GROUPS, instrument, CYCLES, GLYPH } from '../instruments.js';
 import { parseBeats, beatsToPattern, uid, KINDS, compilePart } from '../model.js';
 import { engine, audioCtx, preview } from '../audio.js';
 import { loopConductor } from '../conductor.js';
 import { esc, ICONS, toast, $ } from '../ui.js';
 
-const GLYPH = { s: '■', S: '■', o: '●', O: '●', x: '✕', X: '✕', b: 'B', f: 'ƒ', g: '•', h: '▲', l: '▼' };
 const MAXW = 1400;
 
 export function scanView() {
@@ -23,16 +22,16 @@ export function scanView() {
       ${ICONS.camera}
       <label class="btn red">Prendre une photo<input type="file" accept="image/*" capture="environment" data-act="scanfile" hidden></label>
       <label class="btn">Choisir une image<input type="file" accept="image/*" data-act="scanfile" hidden></label>
-      <button class="btn ghost" data-act="blank">Partir d’une grille vierge</button>
+      <button class="btn ghost" data-act="newsong">Créer sans photo, dans l’éditeur</button>
     </div>
     <div class="notice">Format reconnu : la grille pré-imprimée de la troupe (4 doubles croches par temps, ou 3 en ternaire), têtes ■ surdo, ● frappe normale, ✕ étouffée. Les manuscrits moins structurés passent souvent, mais demandent plus de corrections.</div>
   </div>`;
   }
   const rows = sc.rows;
-  const target = songs.filter(s => s.origin !== 'drive');
+  const target = songs;
   return intro + `
     <div class="scanbox">
-      <div>${sc.blank ? '' : `<div class="preview"><canvas id="scanCanvas"></canvas></div>
+      <div>${!sc.img ? '' : `<div class="preview"><canvas id="scanCanvas"></canvas></div>
         <p class="small muted">${sc.found} temps reconnus sur ${rows.length} ligne(s). Cadres rouges = temps détectés, points = frappes lues.</p>`}
         <div class="row"><button class="btn ghost" data-act="scanreset">Nouvelle photo</button></div>
       </div>
@@ -162,9 +161,6 @@ function buildSong() {
 export async function onAction(act, el) {
   const sc = state.scan;
   switch (act) {
-    case 'blank':
-      state.scan = newScan({ rows: [blankRow('surdo'), blankRow('caixa')], blank: true });
-      return 'render';
     case 'scanreset':
       engine.stop();
       state.scan = null;
@@ -217,11 +213,11 @@ export async function onAction(act, el) {
       const { song, part } = buildSong();
       if (!part.voices.length) { toast('Aucune ligne à enregistrer'); return true; }
       song.parts.push(part);
-      if (song.origin === 'drive') song.origin = 'perso';
       await saveSong(song);
       state.scan = null;
       toast('Partition enregistrée sur ce téléphone');
-      return { go: `lecteur--${song.id}--${part.id}` };
+      state.scanFor = null;
+      return { go: `editeur--${song.id}--${part.id}` };
     }
   }
   return false;
@@ -262,7 +258,7 @@ export async function onChange(el) {
 }
 
 function newScan(extra) {
-  return { name: '', kind: 'tourne', partName: 'Tourne', sub: 4, tempo: 120, sign: '', songId: '', found: 0, ...extra };
+  return { name: '', kind: 'tourne', partName: 'Tourne', sub: 4, tempo: 120, sign: '', songId: state.scanFor || '', found: 0, ...extra };
 }
 
 function blankRow(inst, sub = 4) {

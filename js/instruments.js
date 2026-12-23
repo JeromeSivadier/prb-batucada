@@ -18,6 +18,9 @@ export const STROKES = {
   'l': { label: 'Cloche grave (TON)', glyph: '▼' },
 };
 
+// Dessin de chaque frappe dans les grilles.
+export const GLYPH = { s: '■', S: '■', o: '●', O: '●', x: '✕', X: '✕', b: 'B', f: 'ƒ', g: '•', h: '▲', l: '▼' };
+
 // Ordre de cycle quand on touche une case de l'éditeur, par famille d'instrument.
 export const CYCLES = {
   surdo: ['.', 's', 'x', 'o', 'S'],
