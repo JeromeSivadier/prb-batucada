@@ -119,6 +119,57 @@ export function detectOnsets(samples, sampleRate) {
   return { onsets: out, dt, level };
 }
 
+// Instrument à percussion : attaques franches, souvent serrées (rebonds de baguette, roulés) et de timbres variés.
+// Fenêtre quatre fois plus courte que pour la voix, et timbre mesuré sur ce que la frappe ajoute
+// à la résonance de la précédente.
+const HWIN = 256;
+export function detectHits(samples, sampleRate) {
+  const { x, sr } = decimate(samples, sampleRate);
+  const hop = Math.round(sr * 0.002), dt = hop / sr, N = Math.max(0, Math.floor((x.length - HWIN) / hop));
+  if (N < 20) return [];
+  const fft = makeFFT(HWIN), win = Float32Array.from({ length: HWIN }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / HWIN));
+  const edges = [100, 500, 1200, 2500, 5000, 10000].map(f => Math.max(1, Math.round((f * HWIN) / sr)));
+  const B = edges.length - 1, lg = Array.from({ length: N }, () => new Float32Array(B)), fr = new Float32Array(HWIN);
+  let top = 0;
+  for (let f = 0; f < N; f++) {
+    for (let i = 0; i < HWIN; i++) fr[i] = x[f * hop + i] * win[i];
+    const { re, im } = fft(fr);
+    for (let b = 0; b < B; b++) { let s = 0; for (let k = edges[b]; k < edges[b + 1]; k++) s += re[k] * re[k] + im[k] * im[k]; lg[f][b] = s; top = Math.max(top, s); }
+  }
+  for (const e of lg) for (let b = 0; b < B; b++) e[b] = 10 * Math.log10(e[b] + top * 1e-6);
+  // montée moyenne en dB sur 10 ms
+  const LAG = 5, flux = new Float32Array(N);
+  for (let f = LAG; f < N; f++) { let s = 0; for (let b = 0; b < B; b++) s += Math.max(0, lg[f][b] - lg[f - LAG][b]); flux[f] = s / B; }
+  const R = Math.round(0.024 / dt), cand = [];
+  for (let f = LAG; f < N - 1; f++) {
+    if (flux[f] < 3.5) continue;
+    let ok = true, lo = flux[f];
+    for (let k = Math.max(0, f - R); k <= Math.min(N - 1, f + R) && ok; k++) { if (flux[k] > flux[f] || (flux[k] === flux[f] && k < f)) ok = false; lo = Math.min(lo, flux[k]); }
+    if (ok && flux[f] - lo > 2.6) cand.push(f);
+  }
+  const big = makeFFT(WIN), bands = bandsFor(sr), hann = Float32Array.from({ length: WIN }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / WIN));
+  const at = a => {
+    const w = new Float32Array(WIN);
+    let p = 0;
+    for (let i = 0; i < WIN; i++) { const v = x[a + i] || 0; w[i] = v * hann[i]; p += w[i] * w[i]; }
+    const { re, im } = big(w);
+    return { e: bands.map(([lo, hi]) => { let s = 0; for (let k = lo; k < hi; k++) s += re[k] * re[k] + im[k] * im[k]; return s; }), rms: Math.sqrt(p / WIN) };
+  };
+  const hits = cand.map(f => {
+    const a = f * hop + HWIN / 2 - Math.round(0.002 * sr);
+    const post = at(a), pre = at(a - WIN);
+    // la résonance d'avant a déjà un peu baissé : on en retire la moitié
+    const e = post.e.map((v, b) => Math.sqrt(Math.max(v * 0.02, v - 0.5 * pre.e[b])));
+    const sum = e.reduce((p, v) => p + v, 0) || 1;
+    return { t: a / sr, flux: flux[f], rms: post.rms, gain: post.rms / (pre.rms + 1e-6), e, sum };
+  });
+  const ref = quantile(hits.map(h => h.rms), 0.75) || 1e-6;
+  return hits.filter(h => h.rms > 0.04 * ref).map(h => ({
+    t: h.t, strength: Math.min(1, h.flux / 20), level: h.rms / ref, hit: true,
+    feat: { centroid: h.e.reduce((p, v, b) => p + v * b, 0) / h.sum / bands.length, decay: 0, shape: h.e.map(v => v / h.sum) },
+  }));
+}
+
 // Voix : une consonne sifflante (« z », « s », « t ») s'entend juste avant la voyelle qui porte le rythme.
 // On ne garde que la voyelle.
 export function mergeSibilants(onsets) {
@@ -442,12 +493,101 @@ export function classifyDuo(notes) {
   return { classes: 2, labels: v.map(x => (x > cut ? 1 : 0)), values: v };
 }
 
+// Voix ou instrument ? Une percussion attaque presque toujours d'un coup, une syllabe monte plus lentement.
+export function looksPlayed(hits) {
+  const s = hits.filter(h => h.level > 0.5).map(h => h.strength).sort((a, b) => a - b);
+  return s.length > 3 && s[Math.floor(s.length * 0.25)] > 0.65;
+}
+
+// Instrument : trois sons possibles. Frappe pleine, son clair (main qui claque, rim, cloche aiguë) et
+// frappe légère (la baguette qui rebondit, note fantôme). On compare toutes les frappes de l'enregistrement.
+export function labelHits(hits) {
+  hits.forEach(h => { h.soft = Math.min(h.strength, h.level) < 0.5; });
+  const c = h => h.feat.centroid;
+  const full = hits.filter(h => !h.soft).map(c).sort((a, b) => a - b);
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  let cut = Infinity, sep = 0, best = -1;
+  for (let i = 1; i < full.length; i++) {
+    const a = full.slice(0, i), b = full.slice(i), ma = mean(a), mb = mean(b), d = i * b.length * (mb - ma) ** 2;
+    if (d <= best) continue;
+    best = d;
+    cut = (full[i - 1] + full[i]) / 2;
+    const sd = Math.sqrt((a.reduce((s, v) => s + (v - ma) ** 2, 0) + b.reduce((s, v) => s + (v - mb) ** 2, 0)) / full.length);
+    sep = (mb - ma) / (sd + 0.004);
+  }
+  hits.forEach(h => { h.bright = c(h) > cut; });
+  return sep;
+}
+// Son de chaque note d'une lecture, à la majorité des tours : 0 plein, 1 clair, 2 léger.
+export const kindsOf = (notes, { two = true, soft = true } = {}) => notes.map(n => {
+  const most = f => n.onsets.filter(f).length * 2 > n.onsets.length;
+  return two && most(o => o.bright) ? 1 : soft && most(o => o.soft) ? 2 : 0;
+});
+
+// Prises séparées par un silence : chacune a son propre départ.
+export function takesOf(hits, gap = 1.3) {
+  const out = [];
+  for (const h of hits) { const p = out[out.length - 1]; if (p && h.t - p.last < gap) { p.last = h.t; p.n++; } else out.push({ start: h.t, last: h.t, n: 1 }); }
+  return out.filter(p => p.n > 2).map(p => ({ start: p.start, end: p.last + 0.3 }));
+}
+
+// Lit un instrument joué : une seule grille pour toute la prise, puis les mesures qui reviennent.
+// Un solo n'est pas une boucle : on ne raccourcit que si toute la prise se répète.
+export function readHits(hits, { sub = 4, tempo = null, perBar = 4 } = {}) {
+  // Rebond double : une deuxième attaque, faible, avant la case suivante.
+  const main = [], extra = [];
+  for (const h of hits) { const p = main[main.length - 1]; (p && h.t - p.t < 0.095 && h.strength < 0.5 ? extra : main).push(h); }
+  while (main.length && main[0].soft) main.shift(); // un bruit avant la première vraie frappe décalerait tout
+  while (main.length && main[main.length - 1].soft) main.pop();
+  if (main.length < 2) return [];
+  return readOnce(main, { sub, tempo }).map(r => {
+    const cell = 60 / (r.bpm * sub);
+    for (const n of r.notes) n.double = n.onsets.some(o => extra.some(e => { const d = (e.t - o.t) / cell; return d > 0.35 && d < 0.65; }));
+    const bar = perBar * sub, bars = Array.from({ length: Math.ceil(r.cells / bar) }, (_, b) => r.notes.filter(n => Math.floor(n.cell / bar) === b));
+    const key = n => `${n.cell % bar}${n.onsets[0].bright ? 'x' : 'o'}`;
+    const like = (a, b) => { const A = new Set(a.map(key)), B = new Set(b.map(key)); let k = 0; A.forEach(x => { if (B.has(x)) k++; }); return A.size && B.size ? k / Math.max(A.size, B.size) : 0; };
+    // superpose des groupes de mesures : une frappe reste si elle revient dans au moins la moitié des tours
+    const stack = (starts, n) => {
+      const by = new Map();
+      for (const s of starts) for (let i = 0; i < n; i++) for (const x of bars[s + i] || []) { const c = i * bar + (x.cell % bar); if (!by.has(c)) by.set(c, []); by.get(c).push(x); }
+      const notes = [...by].filter(([, l]) => l.length * 2 >= starts.length).sort((a, b) => a[0] - b[0])
+        .map(([c, l]) => ({ ...l[0], cell: c, onsets: l.flatMap(x => x.onsets), double: l.filter(x => x.double).length * 2 > l.length }));
+      const first = bars[starts[0]][0], len = n * bar * cell;
+      return { ...r, start: first.onsets[0].t - (first.cell % bar) * cell, len, reps: 1, beats: n * perBar, cells: n * bar, notes, times: starts.length };
+    };
+    const full = bars.length > 1 && bars[bars.length - 1].length < bars[0].length * 0.6 ? bars.length - 1 : bars.length;
+    for (const n of [1, 2, 4]) {
+      if (full < 2 * n) break;
+      const starts = Array.from({ length: Math.floor(full / n) }, (_, i) => i * n);
+      if (starts.slice(1).every(s => Array.from({ length: n }, (_, i) => like(bars[i], bars[s + i])).every(v => v >= 0.8))) return { ...stack(starts, n), reps: starts.length, motifs: [] };
+    }
+    const motifs = [], used = new Set();
+    bars.forEach((a, i) => {
+      if (used.has(i) || a.length < 3) return;
+      const g = bars.flatMap((b, k) => (k >= i && !used.has(k) && (k === i || like(a, b) >= 0.8) ? [k] : []));
+      if (g.length < 2) return;
+      g.forEach(k => used.add(k));
+      motifs.push(stack(g, 1));
+    });
+    return { ...r, motifs: motifs.sort((a, b) => b.times - a.times).slice(0, 4) };
+  });
+}
+
 // Écrit une lecture comme une grille : un mot par temps, « | » entre les mesures.
-export function toPattern(reading, { sub = 4, strokes = ['o', 'x'], labels = null, shift = 0, perBar = 4 } = {}) {
-  const cells = new Array(reading.cells).fill('.');
-  reading.notes.forEach((n, i) => { cells[(((n.cell + shift) % reading.cells) + reading.cells) % reading.cells] = strokes[labels ? labels[i] : 0] || 'o'; });
+export function toPattern(reading, { sub = 4, strokes = ['o', 'x'], labels = null, shift = 0, perBar = 4, doubles = false } = {}) {
+  const cells = new Array(reading.cells).fill('.'), twice = new Set();
+  reading.notes.forEach((n, i) => {
+    const c = (((n.cell + shift) % reading.cells) + reading.cells) % reading.cells;
+    cells[c] = strokes[labels ? labels[i] : 0] || 'o';
+    if (doubles && n.double) twice.add(c);
+  });
   let s = '';
-  for (let b = 0; b < reading.beats; b++) s += (b ? (b % perBar ? ' ' : ' | ') : '') + cells.slice(b * sub, (b + 1) * sub).join('');
+  for (let b = 0; b < reading.beats; b++) {
+    const ids = Array.from({ length: sub }, (_, k) => b * sub + k);
+    // un rebond double s'écrit en triples croches : ce temps-là est découpé deux fois plus fin
+    const fine = ids.some(c => twice.has(c));
+    s += (b ? (b % perBar ? ' ' : ' | ') : '') + ids.map(c => cells[c] + (fine ? (twice.has(c) ? strokes[2] || 'g' : '.') : '')).join('');
+  }
   return s;
 }
 

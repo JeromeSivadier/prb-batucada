@@ -81,6 +81,7 @@ dialog.ed-audio { width: min(96vw, 860px); max-height: 94dvh }
 @media (min-width: 700px) { .ai-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 .ai-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px }
 .ai-bar .ed-c { height: 32px; font-size: 14px; font-style: normal }
+.ai-bar .fine .ed-c { font-size: 8px }
 .ai-set { display: grid; gap: 12px; margin: 14px 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: end }
 .ai-set .field-t { margin-top: 0 }
 .ai-set input[type=range] { width: 100%; accent-color: var(--red); height: 32px }
