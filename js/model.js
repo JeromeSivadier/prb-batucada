@@ -11,6 +11,7 @@
 //   id, kind: 'intro' | 'tourne' | 'break' | 'arret' | 'fin' | 'conversation',
 //   name, sign: { text, drawing? (svg path), photo? (id de blob) },
 //   partial: bool            // break joué par certains pupitres seulement : les autres gardent la tourne
+//   feel: { inst, bars, time, gain }, // jeu relevé (placement et accents), voir feelOf
 //   voices: [Voice], notes, confidence: 'sure' | 'approx'
 // }
 // Voice {
@@ -79,6 +80,14 @@ export function voiceNames(part) {
     const l = slots[v.inst], name = instrument(v.inst).name;
     return [v.id, l.length > 1 ? `${name.replace(/\s*\(.*\)/, '')} ${l.indexOf(v.slot || v.id) + 1}` : name];
   }));
+}
+
+// Jeu d'une partie, relevé sur un enregistrement : part.feel = { inst, bars, time, gain }.
+// Pour chaque case d'une mesure (4 cases par temps) : décalage en fraction de temps et force. `bars` = mesures concernées.
+function feelOf(feel, inst, beat, i, k, perBar) {
+  if (!feel || feel.inst !== inst || k !== 4 || beat >= feel.bars * perBar) return {};
+  const c = (beat % perBar) * 4 + i;
+  return { dt: feel.time?.[c] || 0, gain: feel.gain?.[c] ?? 1 };
 }
 
 export function voiceBeats(v) {
@@ -168,7 +177,8 @@ export function compilePart(song, part, opts = {}) {
       const beat = beats[idx % n];
       const k = beat.length;
       beat.forEach((st, i) => {
-        if (st !== '.' && st !== '-') events.push({ t: t - from + i / k, inst: v.inst, stroke: st, voice: v.id, ...(said ? { word: said[idx % n][i] } : {}), ...(song?.subdivision === 3 ? ternaryFeel(v.inst, i, k) : {}) });
+        const { dt = 0, ...feel } = feelOf(part.feel, v.inst, idx, i, k, song?.beatsPerBar || 4);
+        if (st !== '.' && st !== '-') events.push({ t: t - from + i / k + dt, inst: v.inst, stroke: st, voice: v.id, ...feel, ...(said ? { word: said[idx % n][i] } : {}), ...(song?.subdivision === 3 ? ternaryFeel(v.inst, i, k) : {}) });
       });
     }
   };

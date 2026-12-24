@@ -6,7 +6,7 @@ const FILES = [
   './js/instruments.js', './js/conductor.js', './js/omr.js', './js/ui.js',
   './js/views/player.js', './js/views/scan.js', './js/views/settings.js', './js/views/signs.js',
   './js/transcribe.js', './js/backup.js', './js/views/editor.js', './js/views/audio-import.js', './css/editor.css',
-  './sons/repique-o.wav', './sons/repique-x.wav', './sons/repique-g.wav', './sons/voix-luz.wav',
+  './sons/caixa-o.wav', './sons/caixa-o2.wav', './sons/caixa-o3.wav', './sons/repique-o.wav', './sons/repique-x.wav', './sons/repique-g.wav', './sons/voix-luz.wav',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 

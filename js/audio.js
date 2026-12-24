@@ -11,14 +11,22 @@ const samples = new Map(); // clé "inst:frappe" (frappes de RECORD) -> AudioBuf
 
 // Sons livrés avec l'appli (dossier sons/), joués tant que l'utilisateur n'a pas mis les siens.
 // Repique : baguette en bois (o), main qui claque (x) et rebond de baguette (g), tirés d'un enregistrement du mestre.
-const BUNDLED = { 'repique:o': 0.5, 'repique:x': 0.5, 'repique:g': 0.5, 'voix:luz': 0.9 }; // clé -> niveau
-const bundled = new Map();
+// Caixa : trois frappes différentes d'une vraie caisse, timbre compris (le « dzz » des fils sur la peau).
+const BUNDLED = { 'caixa:o': 0.32, 'repique:o': 0.5, 'repique:x': 0.5, 'repique:g': 0.5, 'voix:luz': 0.9 }; // clé -> niveau
+const VARIANTS = { 'caixa:o': 3 }; // prises différentes de la même frappe, jouées à tour de rôle
+const bundled = new Map(); // clé -> prises
+let turn = 0;
+const take = key => { const l = bundled.get(key); return l[turn++ % l.length]; };
 export async function loadBundled() {
   const dec = new OfflineAudioContext(1, 1, 44100); // décode sans attendre un geste de l'utilisateur
   await Promise.all(Object.keys(BUNDLED).map(async key => {
     try {
-      const res = await fetch(`./sons/${key.replace(':', '-')}.wav`);
-      if (res.ok) bundled.set(key, await dec.decodeAudioData(await res.arrayBuffer()));
+      const files = Array.from({ length: VARIANTS[key] || 1 }, (_, i) => `./sons/${key.replace(':', '-')}${i ? i + 1 : ''}.wav`);
+      bundled.set(key, await Promise.all(files.map(async f => {
+        const res = await fetch(f);
+        if (!res.ok) throw new Error(f);
+        return dec.decodeAudioData(await res.arrayBuffer());
+      })));
     } catch { /* la synthèse prend le relais */ }
   }));
 }
@@ -250,11 +258,23 @@ function findSample(inst, fam, st) {
     if (samples.has(`${inst}:${src}`)) return [samples.get(`${inst}:${src}`), fx];
   }
   const own = `${inst}:${st === 'g' ? 'g' : s}`;
-  if (bundled.has(own)) return [bundled.get(own), { gain: BUNDLED[own] }];
+  if (bundled.has(own)) return [take(own), { gain: BUNDLED[own], live: true }];
+  for (const [src, fx] of DERIVE[fam]?.[s] || []) {
+    const key = `${inst}:${src}`;
+    if (bundled.has(key)) return [take(key), { ...fx, gain: BUNDLED[key] * (fx.gain ?? 1), live: true }];
+  }
   return null;
 }
 
-function playSample(out, t, buffer, v, { gain = 1, rate = 1, decay = 0, lp = 0, hp = 0 } = {}) {
+function playSample(out, t, buffer, v, { gain = 1, rate = 1, decay = 0, lp = 0, hp = 0, live = false } = {}) {
+  if (live) {
+    // Main humaine : jamais deux frappes identiques, et une frappe douce est aussi plus sourde.
+    const r = k => 1 + (Math.random() * 2 - 1) * k;
+    t += Math.random() * 0.005;
+    gain *= r(0.08);
+    rate *= r(0.012);
+    if (!lp && v < 0.6) lp = 2500 + 12000 * v;
+  }
   t = Math.max(t, ctx.currentTime);
   const s = ctx.createBufferSource();
   s.buffer = buffer;
@@ -284,7 +304,7 @@ export function hit(inst, stroke, t, gainMul = 1, ring = 1, word = undefined) {
   const v = velocity(stroke) * gainMul;
   const out = bus(inst);
   if (inst === 'voix') {
-    const key = wordKey(word), buf = samples.get(key) || bundled.get(key);
+    const key = wordKey(word), buf = samples.get(key) || bundled.get(key)?.[0];
     if (buf) playSample(out, t, buf, gainMul, { gain: samples.has(key) ? 0.9 : BUNDLED[key] });
     else SYNTH.voix(out, t, stroke, gainMul, inst, 1, word);
     return;

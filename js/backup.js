@@ -76,6 +76,10 @@ function cleanSong(raw) {
     if (!p || !ID.test(p.id || '')) return fail('identifiant de partie invalide');
     if (!KINDS[p.kind]) return fail(`type de partie inconnu (${p.kind})`);
     if (!Array.isArray(p.voices)) return fail(`${p.name} : lignes manquantes`);
+    if (p.feel !== undefined) {
+      const f = p.feel, list = (a, lo, hi, d) => (Array.isArray(a) ? a.slice(0, 48).map(x => num(x, d, lo, hi)) : undefined);
+      if (f && INST.has(f.inst)) p.feel = { inst: f.inst, bars: num(f.bars, 1, 0, 1000), time: list(f.time, -0.12, 0.12, 0), gain: list(f.gain, 0, 2, 1) }; else delete p.feel;
+    }
     if (p.loopFrom != null) p.loopFrom = num(p.loopFrom, 0, 0, 1000);
     for (const v of p.voices) {
       if (!v || typeof v.id !== 'string' || !/^[\w@.-]+$/.test(v.id)) return fail(`${p.name} : identifiant de ligne invalide`);

@@ -23,7 +23,7 @@ export function settingsView() {
     </div>
 
     <h2 style="margin-top:24px">Sons des instruments</h2>
-    <p class="muted">Par défaut, l’appli synthétise chaque frappe (sauf le repique, enregistré à la baguette en bois, et le cri « Luz »). Tu peux enregistrer les sons de base de tes instruments${canRec ? ' (micro ou fichier)' : ' (fichier audio : WAV, MP3, OGG)'} : accents, frappes étouffées, flas et notes fantômes en sont déduits. Tout reste sur ce téléphone.</p>
+    <p class="muted">Par défaut, l’appli synthétise chaque frappe (sauf la caisse et le repique, tirés de vrais enregistrements, et le cri « Luz »). Tu peux enregistrer les sons de base de tes instruments${canRec ? ' (micro ou fichier)' : ' (fichier audio : WAV, MP3, OGG)'} : accents, frappes étouffées, flas et notes fantômes en sont déduits. Tout reste sur ce téléphone.</p>
     ${canRec ? '' : '<div class="notice">Le micro n’est pas accessible dans cette fenêtre : l’enregistrement direct marche une fois l’appli installée sur le téléphone. L’import de fichier marche partout.</div>'}
     <div class="list">${INSTRUMENTS.filter(i => i.id !== 'surdo').map(i => instRow(i, canRec)).join('')}</div>
     <div class="row" style="margin:-8px 0 20px"><button class="btn sm" data-act="volreset">Remettre tous les volumes à 100 %</button></div>
