@@ -293,6 +293,7 @@ async function boot() {
     .map(([to, l, i]) => `<button data-act="go" data-to="${to}">${i}<span>${l}</span></button>`).join('');
   loadBundled();
   await loadAll();
+  player.syncExact();
   for (const i of INSTRUMENTS.filter(i => i.id !== 'surdo')) { const v = settings.get('vol:' + i.id); if (v != null) try { setInstrumentVolume(i.id, v); } catch { /* audio pas encore autorisé */ } }
   const h = window.claude?.hot;
   h?.snapshot?.(() => ({ hash: location.hash }));

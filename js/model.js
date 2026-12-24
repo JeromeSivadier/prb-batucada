@@ -27,6 +27,7 @@
 // "-" = temps vide. "|" = barre de mesure (purement visuel).
 
 import { instrument, wordsOf } from './instruments.js';
+import { rendering } from './rendering.js';
 
 export const KINDS = {
   intro: 'Intro',
@@ -85,7 +86,7 @@ export function voiceNames(part) {
 // Jeu d'une partie, relevé sur un enregistrement : part.feel = { inst, bars, time, gain }.
 // Pour chaque case d'une mesure (4 cases par temps) : décalage en fraction de temps et force. `bars` = mesures concernées.
 function feelOf(feel, inst, beat, i, k, perBar) {
-  if (!feel || feel.inst !== inst || k !== 4 || beat >= feel.bars * perBar) return {};
+  if (rendering.exact || !feel || feel.inst !== inst || k !== 4 || beat >= feel.bars * perBar) return {};
   const c = (beat % perBar) * 4 + i;
   return { dt: feel.time?.[c] || 0, gain: feel.gain?.[c] ?? 1 };
 }
@@ -148,6 +149,18 @@ function ternaryFeel(inst, i, k) {
   if (inst.startsWith('surdo')) return { gain: pos === 0 ? 1.1 : 0.8, ring: 0.35 };
   const g = TERNARY_GAIN[inst];
   return g ? { gain: g[pos] } : {};
+}
+
+// Force d'une frappe écrite, de 0 (fantôme) à 1 (accent).
+export function velocity(st) {
+  if (st === 'g') return 0.3;
+  if (/[SOX]/.test(st)) return 1;
+  return 0.75;
+}
+// Force réellement jouée dans une case (jeu relevé et relief ternaire compris) : la grille s'en sert pour dessiner.
+export function forceAt(song, part, inst, beat, i, k, st) {
+  const { gain = 1 } = { ...feelOf(part.feel, inst, beat, i, k, song.beatsPerBar || 4), ...(song.subdivision === 3 ? ternaryFeel(inst, i, k) : {}) };
+  return velocity(st) * gain;
 }
 
 // Compile une partie en événements { t (en temps depuis le début du segment), inst, stroke, voice }.

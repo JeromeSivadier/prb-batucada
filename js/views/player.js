@@ -4,7 +4,8 @@
 import { state, getSong, me, signPhoto, setSignPhoto } from '../state.js';
 import { settings } from '../store.js';
 import { engine, audioCtx } from '../audio.js';
-import { voiceBeats, voiceNames, selectVoices, partLength, KINDS, findPart, tourneOf } from '../model.js';
+import { voiceBeats, voiceNames, selectVoices, partLength, forceAt, KINDS, findPart, tourneOf } from '../model.js';
+import { rendering } from '../rendering.js';
 import { instrument, concerns, STROKES, GLYPH } from '../instruments.js';
 import { loopConductor, planConductor, mestreConductor } from '../conductor.js';
 import { esc, ICONS, signHTML, toast, $, $$ } from '../ui.js';
@@ -17,6 +18,10 @@ let wake = null;
 
 const level = () => settings.get('playLevel', me().level || 'base');
 
+// « Grille exacte » : option pour utilisateurs expérimentés, à activer dans les Réglages.
+export const syncExact = () => { rendering.exact = !!settings.get('exactOption', false) && !!settings.get('exact', false); };
+const hasFeel = (song, part) => (state.mode === 'partie' ? !!part.feel : song.parts.some(p => p.feel));
+
 // `tempo.rev` augmente quand le tempo de référence est corrigé : le réglage mémorisé d'avant est alors oublié.
 const tempoKey = song => (song.tempo?.rev ? `tempo3.${song.tempo.rev}:` : 'tempo3:') + song.id;
 function tempoFor(song) { return settings.get(tempoKey(song), song.tempo?.default || 120); }
@@ -27,6 +32,7 @@ export function playerView() {
   const part = findPart(song, state.partId) || tourneOf(song) || song.parts[0];
   if (!part) return `<div class="wrap empty">Ce morceau n’a pas encore de grille. Scanne une partition pour l’ajouter.</div>`;
   state.partId = part.id;
+  syncExact();
   const t = tempoFor(song);
   const lv = level();
   const modeTabs = [['partie', 'Cette partie'], ['complet', 'Morceau complet'], ['mestre', 'Mestre virtuel']]
@@ -60,6 +66,7 @@ export function playerView() {
       <button class="btn sm" data-act="focus" data-f="sans-moi" aria-pressed="${state.focus === 'sans-moi'}">Sans moi</button>
       <button class="btn sm" data-act="metro" aria-pressed="${!!settings.get('metro', false)}">Métronome</button>
       <button class="btn sm" data-act="count" aria-pressed="${!!settings.get('count', false)}">Décompte</button>
+      ${settings.get('exactOption', false) && hasFeel(song, part) ? `<button class="btn sm" data-act="exact" aria-pressed="${rendering.exact}" title="Jeu réel : force et placement relevés sur un enregistrement. Grille exacte : strictement ce qui est écrit.">${rendering.exact ? 'Grille exacte' : 'Jeu réel'}</button>` : ''}
     </div>
     <div class="nowbar"><span id="nowLabel">${esc(part.name)}</span><span class="bar"><i id="nowProg"></i></span><span id="loopInfo" class="small muted">${state.loop ? `Boucle mesures ${state.loop[0] + 1} à ${state.loop[1] + 1}` : ''}</span></div>
   </div></div>
@@ -73,7 +80,7 @@ export function playerView() {
     <div class="callout" id="callout" hidden></div>
     <div id="partInfo">${partInfo(song, part)}</div>
     <div id="grid">${gridHTML(song, part)}</div>
-    <p class="legend"><b>M</b> muet : coupe la ligne · <b>S</b> solo : n’entendre qu’elle<span class="pc"> · <kbd>Espace</kbd> lecture ou arrêt</span></p>
+    <p class="legend"><b>M</b> muet : coupe la ligne · <b>S</b> solo : n’entendre qu’elle · plus une note est grosse, plus elle est jouée fort<span class="pc"> · <kbd>Espace</kbd> lecture ou arrêt</span></p>
     <div class="row" style="margin:16px 0"><button class="btn" data-act="edit">Modifier cette partition</button></div>
   </div></div></div>`;
 }
@@ -128,7 +135,8 @@ export function gridHTML(song, part) {
           html += `<div class="beat ${k === 0 ? 'bar1' : ''}">` + tok.map((st, i) => {
             const cls = `c k-${st} ${rep ? 'rep' : ''} ${STROKES[st]?.accent ? 'acc' : ''}`;
             const g = GLYPH[st] || '';
-            return `<span class="${cls}" id="c${vi}_${b}_${i}">${g}</span>`;
+            const size = g && st !== 'g' ? ` style="--f:${Math.min(1.4, 0.55 + 0.6 * forceAt(song, part, v.inst, b, i, tok.length, st)).toFixed(2)}"` : '';
+            return `<span class="${cls}"${size} id="c${vi}_${b}_${i}">${g}</span>`;
           }).join('') + '</div>';
         }
       }
@@ -290,6 +298,9 @@ export async function onAction(act, el, ev) {
       engine.metronome = settings.get('metro');
       el.setAttribute('aria-pressed', engine.metronome);
       return true;
+    case 'exact':
+      await settings.set('exact', !rendering.exact);
+      return 'render-restart';
     case 'count':
       await settings.set('count', !settings.get('count', false));
       el.setAttribute('aria-pressed', settings.get('count'));

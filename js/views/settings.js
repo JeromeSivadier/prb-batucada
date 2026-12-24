@@ -4,6 +4,7 @@ import { songs, me, isLocal } from '../state.js';
 import { settings, db } from '../store.js';
 import { INSTRUMENTS, PLAYABLE, RECORD, sampleKey, wordKey, wordsOf } from '../instruments.js';
 import { preview, setSample, hasSample, decode, audioCtx, setInstrumentVolume, isSilent } from '../audio.js';
+import { syncExact } from './player.js';
 import { esc, toast, toWav, dialog } from '../ui.js';
 import { exportBase, download, readBackup, applyBackup, undoImport, canUndo, mediaSize } from '../backup.js';
 
@@ -21,6 +22,9 @@ export function settingsView() {
       <label class="field">Niveau<select id="setLevel"><option value="base" ${m.level === 'base' ? 'selected' : ''}>Base</option><option value="avance" ${m.level === 'avance' ? 'selected' : ''}>Avancé</option></select></label>
       <label class="field">Tours de tourne entre deux breaks (morceau complet)<input type="number" id="setTours" min="1" max="8" value="${settings.get('tours', 2)}"></label>
     </div>
+
+    <h2 style="margin-top:24px">Options avancées</h2>
+    <label class="ed-check"><input type="checkbox" id="setExact" ${settings.get('exactOption', false) ? 'checked' : ''}> <span>Bouton « Jeu réel / Grille exacte » dans le lecteur<br><span class="small muted">Pour musiciens expérimentés. Certaines parties (l’intro de Luz) sont jouées avec la force et le placement d’un vrai enregistrement. La grille exacte joue strictement ce qui est écrit.</span></span></label>
 
     <h2 style="margin-top:24px">Sons des instruments</h2>
     <p class="muted">Par défaut, l’appli synthétise chaque frappe (sauf la caisse et le repique, tirés de vrais enregistrements, et le cri « Luz »). Tu peux enregistrer les sons de base de tes instruments${canRec ? ' (micro ou fichier)' : ' (fichier audio : WAV, MP3, OGG)'} : accents, frappes étouffées, flas et notes fantômes en sont déduits. Tout reste sur ce téléphone.</p>
@@ -195,6 +199,7 @@ function importDialog(b) {
 export async function onChange(el) {
   if (el.id === 'setInst') { await settings.set('inst', el.value || null); return 'render-all'; }
   if (el.id === 'setLevel') { await settings.set('level', el.value); await settings.set('playLevel', el.value); return 'render-all'; }
+  if (el.id === 'setExact') { await settings.set('exactOption', el.checked); if (!el.checked) await settings.set('exact', false); syncExact(); return true; }
   if (el.id === 'setTours') { await settings.set('tours', Math.max(1, Math.min(8, +el.value || 2))); return true; }
   if (el.dataset.act === 'vol') { setInstrumentVolume(el.dataset.inst, +el.value); await settings.set('vol:' + el.dataset.inst, +el.value); return true; }
   if (el.dataset.act === 'sample' && el.files[0]) {

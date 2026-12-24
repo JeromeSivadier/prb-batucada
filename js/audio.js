@@ -2,6 +2,8 @@
 // remplacement par des samples enregistrés ou importés, et séquenceur à anticipation.
 
 import { instrument, GROUPS, RECORD, wordKey } from './instruments.js';
+import { velocity } from './model.js';
+import { rendering } from './rendering.js';
 
 let ctx = null;
 let master, comp, noiseBuf;
@@ -221,12 +223,6 @@ const GROUP_SOUND = {
 // Niveau relatif des sons synthétisés : les caisses (bruit large bande) masquaient les autres.
 const SYNTH_LEVEL = { caixa: 0.45, repique: 0.8 };
 
-function velocity(st) {
-  if (st === 'g') return 0.3;
-  if (/[SOX]/.test(st)) return 1;
-  return 0.75;
-}
-
 // Frappe absente -> son enregistré le plus proche, et transformation à lui appliquer.
 // rate : hauteur ; decay : durée en s ; lp / hp : filtre passe-bas / passe-haut en Hz.
 const DERIVE = {
@@ -269,8 +265,8 @@ function findSample(inst, fam, st) {
 function playSample(out, t, buffer, v, { gain = 1, rate = 1, decay = 0, lp = 0, hp = 0, live = false } = {}) {
   if (live) {
     // Main humaine : jamais deux frappes identiques, et une frappe douce est aussi plus sourde.
-    const r = k => 1 + (Math.random() * 2 - 1) * k;
-    t += Math.random() * 0.005;
+    const r = k => (rendering.exact ? 1 : 1 + (Math.random() * 2 - 1) * k);
+    if (!rendering.exact) t += Math.random() * 0.005;
     gain *= r(0.08);
     rate *= r(0.012);
     if (!lp && v < 0.6) lp = 2500 + 12000 * v;

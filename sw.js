@@ -2,7 +2,7 @@
 const CACHE = 'prb-v12';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './css/pc.css',
-  './js/app.js', './js/state.js', './js/store.js', './js/audio.js', './js/model.js', './js/songs.js',
+  './js/app.js', './js/state.js', './js/store.js', './js/audio.js', './js/model.js', './js/rendering.js', './js/songs.js',
   './js/instruments.js', './js/conductor.js', './js/omr.js', './js/ui.js',
   './js/views/player.js', './js/views/scan.js', './js/views/settings.js', './js/views/signs.js',
   './js/transcribe.js', './js/backup.js', './js/views/editor.js', './js/views/audio-import.js', './css/editor.css',
