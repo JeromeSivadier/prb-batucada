@@ -5,7 +5,7 @@
 import { state, getSong, saveSong, me } from '../state.js';
 import { engine, audioCtx, preview, instrumentVolume } from '../audio.js';
 import { parseBeats, beatsToPattern, voiceBeats, voiceNames, compilePart, partLength, tourneOf, KINDS, uid, duoOf, mergeDuo, splitDuo } from '../model.js';
-import { INSTRUMENTS, GROUPS, instrument, CYCLES, STROKES, GLYPH, DUO, concerns } from '../instruments.js';
+import { INSTRUMENTS, GROUPS, instrument, CYCLES, STROKES, GLYPH, DUO, concerns, wordsOf } from '../instruments.js';
 import { esc, ICONS, toast, dialog, $, $$ } from '../ui.js';
 import { openAudioImport } from './audio-import.js';
 
@@ -33,7 +33,7 @@ function shownVoices() {
   return d ? part().voices.filter(v => v !== d.a).map(v => (v === d.g ? duoVoice() : v)) : part().voices;
 }
 const labelOf = (inst, st) => (inst === 'duo' ? DUO[st]?.[1] : STROKES[st]?.label);
-const playStroke = (inst, st) => { if (inst !== 'duo') { preview(inst, st); return; } if (st !== 'x') preview('graves', 's'); if (st !== 's') preview('aigus', 'x'); };
+const playStroke = (inst, st) => { if (inst !== 'duo') { preview(inst, st, inst === 'voix' ? wordsOf(voice())[0] : undefined); return; } if (st !== 'x') preview('graves', 's'); if (st !== 's') preview('aigus', 'x'); };
 const sub = () => ed.song.subdivision || 4;
 const perBar = () => ed.song.beatsPerBar || 4;
 const emptyBeat = () => Array(sub()).fill('.');
@@ -486,6 +486,7 @@ function voiceDialog() {
   form(`<h2>${nameOf(v)}</h2>
     <label class="field">Instrument<select id="vInst">${instOptions(v.inst)}</select></label>
     ${v.label ? `<p class="small muted" style="margin:6px 0 0">Écrit sur la partition : « ${esc(v.label)} »</p>` : ''}
+    ${v.inst === 'voix' ? `<label class="field" style="margin-top:10px">Mots criés, dans l’ordre, séparés par des virgules<input type="text" id="vWords" value="${esc(wordsOf(v).join(', '))}" placeholder="ex. Luz"></label><p class="small muted" style="margin:6px 0 0">Un « ! » dans la grille = un cri. Pour mettre vos vraies voix : Réglages, Sons des instruments, Voix.</p>` : ''}
     <label class="field" style="margin-top:10px">Niveau<select id="vLevel"><option value="">Tous les niveaux</option><option value="base" ${v.level === 'base' ? 'selected' : ''}>Base</option><option value="avance" ${v.level === 'avance' ? 'selected' : ''}>Avancé</option></select></label>
     <div class="row" style="margin-top:14px">
       <button class="btn sm" data-x="twin">Créer la version ${v.level === 'avance' ? 'de base' : 'avancée'}</button>
@@ -496,7 +497,9 @@ function voiceDialog() {
       <button class="btn sm ghost" data-x="del">Supprimer la ligne</button></div>${okRow()}`, q => {
     change(() => {
       const inst = q('vInst').value;
-      if (inst !== v.inst) delete v.label;
+      if (inst !== v.inst) { delete v.label; delete v.words; }
+      const words = v.inst === 'voix' && inst === 'voix' && q('vWords').value.split(',').map(w => w.trim().slice(0, 30)).filter(Boolean);
+      if (words) v.words = words.length ? words : ['Hé'];
       v.inst = inst;
       if (q('vLevel').value) v.level = q('vLevel').value; else { delete v.level; delete v.slot; }
       selectVoice(v.id);

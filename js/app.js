@@ -2,7 +2,7 @@
 
 import { state, songs, loadAll, getSong, me, saveSong, deleteSong, signPhoto, driveFolder, isRef, refMoved, revertSong } from './state.js';
 import { settings } from './store.js';
-import { INSTRUMENTS, instrument, concerns } from './instruments.js';
+import { INSTRUMENTS, PLAYABLE, instrument, concerns } from './instruments.js';
 import { KINDS, songStats, uid, partLength, selectVoices } from './model.js';
 import { engine, setInstrumentVolume, audioCtx, loadBundled } from './audio.js';
 import { esc, ICONS, LOGO, SKIN, signHTML, toast, dialog, $, $$ } from './ui.js';
@@ -158,7 +158,7 @@ function songView() {
 function profileDialog() {
   const m = me();
   const d = dialog(`<h2>Mon pupitre</h2><p class="muted">L’appli met ta partie en avant et te permet de l’isoler ou de jouer « sans toi ».</p>
-    <label class="field">Instrument<select id="dlgInst">${INSTRUMENTS.map(i => `<option value="${i.id}" ${m.inst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>
+    <label class="field">Instrument<select id="dlgInst">${PLAYABLE.map(i => `<option value="${i.id}" ${m.inst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>
     <label class="field" style="margin-top:10px">Niveau<select id="dlgLevel"><option value="base">Base</option><option value="avance" ${m.level === 'avance' ? 'selected' : ''}>Avancé</option></select></label>
     <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn ghost" value="cancel" id="dlgCancel">Annuler</button><button class="btn red" id="dlgOk">Valider</button></div>`, d => {
     d.querySelector('#dlgCancel').onclick = () => d.close();

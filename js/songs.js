@@ -481,6 +481,12 @@ const luz = {
   notes: '',
   order: ['frontale', 'electrique', 'lumiere', 'stop'],
   parts: [
+    // Relevée sur un enregistrement de la troupe (24/12/2026) : 22 temps, l'appel part 2 temps après la fin du débit.
+    S('intro', 'intro', 'Intro', [
+      V('li-caixa', 'caixa', 'Caisse (débit accentué, puis appel)', `${rep('OooO OooO OooO OOoO', 3)} | O... .... O.O. .ogo | O.O. O... .... .... | .... ....`),
+      V('li-tous', 'tous', 'Tous (1 2 3 4 5)', `${R(18)} O.O. O.O. | O... ....`),
+      V('li-voix', 'voix', 'Cri', `${R(20)} | .... v...`, { words: ['Luz'] }),
+    ], { sign: { text: 'À renseigner' }, notes: 'La caisse joue 3 mesures de débit accentué, s’arrête 2 temps, puis fait l’appel (4 temps). Tous répondent 1 2 3 4 5, crient « Luz ! », et la tourne démarre.' }),
     S('tourne', 'tourne', 'Tourne', [
       V('lt-contra', 'surdo-contra', 'Contra', 's... .... s... ....'),
       V('lt-centre', 'surdo-centre', 'Centre', '.... ..s. .... ..s. | .... ..s. ..s. ..s. | .... ..s. .... ..s. | .... ..s. ..s. ....'),

@@ -4,7 +4,7 @@
 import { engine, audioCtx, decode, instrumentVolume, setInstrumentVolume } from '../audio.js';
 import { settings } from '../store.js';
 import { detectOnsets, detectHits, looksPlayed, labelHits, kindsOf, readHits, takesOf, mergeSibilants, findPassages, readPassage, readOnce, readBreak, classify, classifyDuo, toPattern } from '../transcribe.js';
-import { INSTRUMENTS, GROUPS, instrument, CYCLES, STROKES, GLYPH } from '../instruments.js';
+import { PLAYABLE, GROUPS, instrument, CYCLES, STROKES, GLYPH } from '../instruments.js';
 import { parseBeats, compilePart, splitDuo } from '../model.js';
 import { esc, ICONS, toast, dialog } from '../ui.js';
 
@@ -178,7 +178,7 @@ export function openAudioImport(opt) {
       </div>
       <div class="ai-dest">
         ${opt.duo ? '' : `<label class="field">Où la mettre<select id="aiDest"><option value="new">Nouvelle ligne</option>${opt.lines.map(l => `<option value="${esc(l.id)}" ${A.dest === l.id ? 'selected' : ''}>Remplacer « ${esc(l.name)} »</option>`).join('')}</select></label>`}
-        ${A.dest === 'new' && !opt.duo ? `<div class="grid2"><label class="field">Instrument<select id="aiInst">${[...INSTRUMENTS, ...GROUPS].map(i => `<option value="${i.id}" ${A.inst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>
+        ${A.dest === 'new' && !opt.duo ? `<div class="grid2"><label class="field">Instrument<select id="aiInst">${[...PLAYABLE, ...GROUPS].map(i => `<option value="${i.id}" ${A.inst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>
         <label class="field">Niveau<select id="aiLevel2"><option value="">Tous les niveaux</option><option value="base" ${A.level === 'base' ? 'selected' : ''}>Base</option><option value="avance" ${A.level === 'avance' ? 'selected' : ''}>Avancé</option></select></label></div>` : ''}
         <label class="ed-check"><input type="checkbox" id="aiTempo" ${A.useTempo ? 'checked' : ''}> Régler aussi le morceau sur ${bpm(res.r)} bpm (actuel : ${opt.tempo})</label>
         <div class="row"><button class="btn red" data-x="insert">Mettre dans la partition</button><button class="btn ghost" data-x="again">Autre enregistrement</button></div>

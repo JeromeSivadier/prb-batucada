@@ -16,11 +16,12 @@ export const STROKES = {
   'g': { label: 'Note fantôme / optionnelle', glyph: '·' },
   'h': { label: 'Cloche aiguë (Ti)', glyph: '▲' },
   'l': { label: 'Cloche grave (TON)', glyph: '▼' },
+  'v': { label: 'Cri', glyph: '!' },
 };
 
 // Dessin de chaque frappe dans les grilles.
 export const DUO = { s: ['■', 'Poum (grave)'], x: ['✕', 'Tchac (aigu)'], 2: ['◈', 'Les deux'] };
-export const GLYPH = { 2: '◈', s: '■', S: '■', o: '●', O: '●', x: '✕', X: '✕', b: 'B', f: 'ƒ', g: '•', h: '▲', l: '▼' };
+export const GLYPH = { 2: '◈', s: '■', S: '■', o: '●', O: '●', x: '✕', X: '✕', b: 'B', f: 'ƒ', g: '•', h: '▲', l: '▼', v: '!' };
 
 // Ordre de cycle quand on touche une case de l'éditeur, par famille d'instrument.
 export const CYCLES = {
@@ -31,6 +32,7 @@ export const CYCLES = {
   agogo: ['.', 'l', 'h'],
   chocalho: ['.', 'o', 'O', 'g'],
   timba: ['.', 'o', 'x', 's', 'O', 'f', 'g'],
+  voix: ['.', 'v'],
   group: ['.', 'o', 'x', 's', 'O'],
 };
 
@@ -43,6 +45,7 @@ export const RECORD = {
   agogo: [['h', 'Cloche aiguë (Ti)'], ['l', 'Cloche grave (Ton)']],
   chocalho: [['o', 'Frappe']],
   timba: [['s', 'Grave'], ['o', 'Ton ouvert'], ['x', 'Claqué']],
+  voix: [], // un son par mot crié, voir wordKey
 };
 
 export const INSTRUMENTS = [
@@ -57,6 +60,8 @@ export const INSTRUMENTS = [
   { id: 'chocalho', name: 'Chocalho', short: 'Choc', family: 'chocalho', aka: ['chocalho', 'shaker'] },
   // La troupe ne joue que des timbas : les partitions de djembé sont pour la timba.
   { id: 'timba', name: 'Timba', short: 'Timba', family: 'timba', aka: ['timba', 'djembé', 'djembe'] },
+  // Onomatopées criées par toute la troupe (« Luz ! »). Les mots sont dans v.words, un par cri, dans l'ordre.
+  { id: 'voix', name: 'Voix', short: 'Voix', family: 'voix', aka: ['voix', 'cri'] },
 ];
 
 export const GROUPS = [
@@ -73,11 +78,19 @@ export const RENAMED = { djembe: 'timba' };
 export function sampleKey(key) {
   const [id, st = ''] = key.split(':');
   const inst = RENAMED[id] || id;
+  if (id === 'voix') return /^[a-z0-9-]{1,30}$/.test(st) ? key : null;
   const def = INSTRUMENTS.find(i => i.id === inst);
   if (!def || inst === 'surdo') return null;
   const s = st.toLowerCase();
   return RECORD[def.family].some(([k]) => k === s) ? `${inst}:${s}` : null;
 }
+
+// Mot crié -> clé de son. « Luz », « luz ! » et « LUZ » donnent le même son.
+export const wordKey = w => 'voix:' + (String(w || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'he');
+export const wordsOf = v => (v.words?.length ? v.words : ['Hé']);
+
+// Pupitres qu'un musicien peut choisir comme le sien.
+export const PLAYABLE = INSTRUMENTS.filter(i => i.id !== 'voix');
 
 const BY_ID = Object.fromEntries([...INSTRUMENTS, ...GROUPS].map(i => [i.id, i]));
 
@@ -87,7 +100,7 @@ export const isGroup = id => GROUPS.some(g => g.id === id);
 // Est-ce qu'une voix écrite pour `voiceInst` concerne le musicien qui joue `myInst` ?
 export function concerns(voiceInst, myInst) {
   if (!myInst) return false;
-  if (voiceInst === myInst) return true;
+  if (voiceInst === myInst || voiceInst === 'voix') return true; // tout le monde crie
   const g = GROUPS.find(g => g.id === voiceInst);
   if (g) return g.members.includes(myInst);
   // "surdo" générique concerne tous les surdos, et inversement.

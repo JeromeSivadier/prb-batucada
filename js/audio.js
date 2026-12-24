@@ -1,7 +1,7 @@
 // Moteur audio : synthèse des frappes (Web Audio, aucun fichier son requis),
 // remplacement par des samples enregistrés ou importés, et séquenceur à anticipation.
 
-import { instrument, GROUPS, RECORD } from './instruments.js';
+import { instrument, GROUPS, RECORD, wordKey } from './instruments.js';
 
 let ctx = null;
 let master, comp, noiseBuf;
@@ -11,7 +11,7 @@ const samples = new Map(); // clé "inst:frappe" (frappes de RECORD) -> AudioBuf
 
 // Sons livrés avec l'appli (dossier sons/), joués tant que l'utilisateur n'a pas mis les siens.
 // Repique : baguette en bois (o), main qui claque (x) et rebond de baguette (g), tirés d'un enregistrement du mestre.
-const BUNDLED = { 'repique:o': 0.5, 'repique:x': 0.5, 'repique:g': 0.5 }; // clé -> niveau
+const BUNDLED = { 'repique:o': 0.5, 'repique:x': 0.5, 'repique:g': 0.5, 'voix:luz': 0.9 }; // clé -> niveau
 const bundled = new Map();
 export async function loadBundled() {
   const dec = new OfflineAudioContext(1, 1, 44100); // décode sans attendre un geste de l'utilisateur
@@ -177,6 +177,25 @@ const SYNTH = {
       tone(out, t, { f0: 330, f1: 280, sweep: 0.03, peak: v * 0.8, decay: 0.16 });
     }
   },
+  // Cri sans enregistrement : quelques voix de synthèse sur la voyelle du mot.
+  voix(out, t, st, v, inst, ring, word = 'hé') {
+    const w = word.toLowerCase();
+    const V = /ou|u/.test(w) ? [360, 900] : /o|ô/.test(w) ? [480, 900] : /a|â/.test(w) ? [800, 1300] : /i/.test(w) ? [320, 2300] : [480, 1900];
+    for (const [f, d] of [[165, 0], [196, 0.012], [294, 0.006], [330, 0.02]]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f * 1.08, t + d);
+      o.frequency.linearRampToValueAtTime(f * 0.94, t + d + 0.3);
+      V.forEach((F, i) => {
+        const b = ctx.createBiquadFilter(), g = ctx.createGain();
+        b.type = 'bandpass'; b.frequency.value = F; b.Q.value = 5;
+        env(g, t + d, v * (i ? 0.3 : 0.5), 0.02, 0.32);
+        o.connect(b).connect(g).connect(out);
+      });
+      o.start(t + d);
+      o.stop(t + d + 0.4);
+    }
+  },
   click(out, t, st, v) {
     tone(out, t, { type: 'square', f0: st === 'O' ? 1800 : 1200, peak: v * 0.3, decay: 0.025 });
   },
@@ -258,11 +277,18 @@ function playSample(out, t, buffer, v, { gain = 1, rate = 1, decay = 0, lp = 0, 
 
 // Joue une frappe à l'instant t (temps du contexte audio).
 // ring : part de la résonance gardée par les surdos (1 = entière).
-export function hit(inst, stroke, t, gainMul = 1, ring = 1) {
+// word : mot crié, pour l'instrument « voix ».
+export function hit(inst, stroke, t, gainMul = 1, ring = 1, word = undefined) {
   audioCtx();
   if (stroke === '.' || stroke === '-') return;
   const v = velocity(stroke) * gainMul;
   const out = bus(inst);
+  if (inst === 'voix') {
+    const key = wordKey(word), buf = samples.get(key) || bundled.get(key);
+    if (buf) playSample(out, t, buf, gainMul, { gain: samples.has(key) ? 0.9 : BUNDLED[key] });
+    else SYNTH.voix(out, t, stroke, gainMul, inst, 1, word);
+    return;
+  }
   if (GROUP_SOUND[inst]) {
     for (const [i, m] of GROUP_SOUND[inst]) hitInto(out, i, stroke, t, v * m, ring);
     return;
@@ -287,9 +313,9 @@ function hitInto(out, inst, stroke, t, v, ring) {
   (SYNTH[fam] || SYNTH.caixa)(out, t, stroke, v * (SYNTH_LEVEL[fam] ?? 1), inst, ring);
 }
 
-export function preview(inst, stroke) {
+export function preview(inst, stroke, word) {
   const c = audioCtx();
-  hit(inst, stroke, c.currentTime + 0.02);
+  hit(inst, stroke, c.currentTime + 0.02, 1, 1, word);
 }
 
 // --- séquenceur ----------------------------------------------------------
@@ -377,7 +403,7 @@ export class Engine {
         const e = evs[this.current.idx];
         const t = this.timeOf(startBeat + e.t);
         if (t > horizon) break;
-        if (t >= ctx.currentTime - 0.05 && this.audible(e.voice, e.inst)) hit(e.inst, e.stroke, t, e.gain, e.ring);
+        if (t >= ctx.currentTime - 0.05 && this.audible(e.voice, e.inst)) hit(e.inst, e.stroke, t, e.gain, e.ring, e.word);
         this.current.idx++;
       }
       if (this.current.idx < evs.length) break;

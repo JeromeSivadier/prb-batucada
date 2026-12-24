@@ -91,7 +91,7 @@ function partInfo(song, part) {
   const mallets = two.length ? `<p class="small muted">À deux mailloches : ${esc(two.join(', '))}.</p>` : '';
   const notes = part.notes ? `<p class="small muted">${esc(part.notes)}</p>` : '';
   const partial = part.partial ? '<p class="small"><span class="chip red">Break partiel</span> les pupitres absents de la grille continuent la tourne.</p>' : '';
-  return `<h2 style="margin-top:14px">${esc(KINDS[part.kind] || '')}${part.kind !== 'tourne' ? ' · ' + esc(part.name) : ''}</h2>${sign}${partial}${warn}${mallets}${notes}`;
+  return `<h2 style="margin-top:14px">${esc(KINDS[part.kind] || '')}${part.kind !== 'tourne' && part.name !== KINDS[part.kind] ? ' · ' + esc(part.name) : ''}</h2>${sign}${partial}${warn}${mallets}${notes}`;
 }
 
 export function gridHTML(song, part) {
@@ -122,7 +122,7 @@ export function gridHTML(song, part) {
       for (const bar of barIds) {
         for (let k = 0; k < bpb; k++) {
           const b = bar * bpb + k;
-          if (b >= L) break;
+          if (b >= L) { html += `<div class="beat ${k === 0 ? 'bar1' : ''}"></div>`; continue; } // mesure incomplète : garde l'alignement
           const rep = n && b >= n;
           const tok = n && (loopAll || b < n) ? B[b % n] : Array(song.subdivision || 4).fill('.');
           html += `<div class="beat ${k === 0 ? 'bar1' : ''}">` + tok.map((st, i) => {

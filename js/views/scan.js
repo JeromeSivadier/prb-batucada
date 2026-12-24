@@ -2,7 +2,7 @@
 
 import { state, songs, getSong, saveSong } from '../state.js';
 import { analyze, rowToPattern } from '../omr.js';
-import { INSTRUMENTS, GROUPS, instrument, CYCLES, GLYPH } from '../instruments.js';
+import { PLAYABLE, GROUPS, instrument, CYCLES, GLYPH } from '../instruments.js';
 import { parseBeats, beatsToPattern, uid, KINDS, compilePart, splitDuo } from '../model.js';
 import { engine, audioCtx, preview } from '../audio.js';
 import { loopConductor } from '../conductor.js';
@@ -61,7 +61,7 @@ export function scanView() {
 }
 
 function rowCard(r, ri) {
-  const opts = `<option value="duo" ${r.inst === 'duo' ? 'selected' : ''}>Graves et aigus (■ poum, ✕ tchac)</option>` + [...GROUPS.filter(g => g.id !== 'mestre'), ...INSTRUMENTS].map(i => `<option value="${i.id}" ${r.inst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('');
+  const opts = `<option value="duo" ${r.inst === 'duo' ? 'selected' : ''}>Graves et aigus (■ poum, ✕ tchac)</option>` + [...GROUPS.filter(g => g.id !== 'mestre'), ...PLAYABLE].map(i => `<option value="${i.id}" ${r.inst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('');
   const beats = parseBeats(r.pattern);
   return `<div class="rowcard ${r.off ? 'voice off' : ''}">
     <div class="row">

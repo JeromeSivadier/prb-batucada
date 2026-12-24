@@ -82,6 +82,7 @@ function cleanSong(raw) {
       v.inst = RENAMED[v.inst] || v.inst;
       if (!INST.has(v.inst)) return fail(`${p.name} : instrument inconnu (${v.inst})`);
       if (v.seq && !Array.isArray(v.seq)) return fail(`${p.name} : phrases illisibles`);
+      if (v.words !== undefined) { v.words = Array.isArray(v.words) ? v.words.filter(w => typeof w === 'string' && w.trim()).map(w => w.slice(0, 30)).slice(0, 50) : []; if (!v.words.length) delete v.words; }
       v.seq?.forEach(ph => { ph.times = num(ph.times, 1, 1, 64); });
       if (![undefined, 'base', 'avance'].includes(v.level)) delete v.level;
     }

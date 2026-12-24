@@ -15,6 +15,7 @@
 // }
 // Voice {
 //   id, inst (id d'instrument ou de groupe), label (texte de la partition, facultatif), level: 'base' | 'avance' | undefined,
+//   words: ['Luz'],          // voix seulement : mots criés, un par « v » de la grille, dans l'ordre
 //   slot,                    // les voix de même slot sont des alternatives (niveaux)
 //   pattern: "s.s. x..o .ss. xs.o | ...",  // un mot par temps, un caractère par frappe
 //   seq: [{ label, pattern, times }]       // ou un enchaînement de phrases (ex. Nago tamborims)
@@ -24,7 +25,7 @@
 // donc "...." = 4 doubles croches, "..." = triolet, "oooooooo" = triples croches.
 // "-" = temps vide. "|" = barre de mesure (purement visuel).
 
-import { instrument } from './instruments.js';
+import { instrument, wordsOf } from './instruments.js';
 
 export const KINDS = {
   intro: 'Intro',
@@ -74,6 +75,7 @@ export function voiceNames(part) {
     if (!l.includes(k)) l.push(k);
   }
   return new Map(part.voices.map(v => {
+    if (v.inst === 'voix') return [v.id, `Voix « ${wordsOf(v).join(', ')} »`];
     const l = slots[v.inst], name = instrument(v.inst).name;
     return [v.id, l.length > 1 ? `${name.replace(/\s*\(.*\)/, '')} ${l.indexOf(v.slot || v.id) + 1}` : name];
   }));
@@ -155,6 +157,10 @@ export function compilePart(song, part, opts = {}) {
   const push = (v, beats, startBeat, loop) => {
     const n = beats.length;
     if (!n) return;
+    // Ligne de voix : chaque cri prend le mot suivant de la liste.
+    const words = v.inst === 'voix' && wordsOf(v);
+    let k0 = 0;
+    const said = words && beats.map(b => b.map(st => (st === 'v' ? words[k0++ % words.length] : null)));
     for (let t = from; t < to; t++) {
       const idx = t - startBeat;
       if (idx < 0) continue;
@@ -162,7 +168,7 @@ export function compilePart(song, part, opts = {}) {
       const beat = beats[idx % n];
       const k = beat.length;
       beat.forEach((st, i) => {
-        if (st !== '.' && st !== '-') events.push({ t: t - from + i / k, inst: v.inst, stroke: st, voice: v.id, ...(song?.subdivision === 3 ? ternaryFeel(v.inst, i, k) : {}) });
+        if (st !== '.' && st !== '-') events.push({ t: t - from + i / k, inst: v.inst, stroke: st, voice: v.id, ...(said ? { word: said[idx % n][i] } : {}), ...(song?.subdivision === 3 ? ternaryFeel(v.inst, i, k) : {}) });
       });
     }
   };
@@ -226,7 +232,7 @@ export function validateSong(s) {
   s.parts?.forEach(p => p.voices.forEach(v => {
     const beats = voiceBeats(v);
     if (!beats.length) errs.push(`${p.name} / ${instrument(v.inst).name} : grille vide`);
-    beats.forEach((b, i) => b.forEach(c => { if (!/[.sSoOxXbfghl]/.test(c)) errs.push(`${p.name} / ${instrument(v.inst).name} temps ${i + 1} : symbole « ${c} » inconnu`); }));
+    beats.forEach((b, i) => b.forEach(c => { if (!/[.sSoOxXbfghlv]/.test(c)) errs.push(`${p.name} / ${instrument(v.inst).name} temps ${i + 1} : symbole « ${c} » inconnu`); }));
   }));
   return errs;
 }

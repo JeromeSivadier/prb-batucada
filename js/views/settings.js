@@ -2,7 +2,7 @@
 
 import { songs, me, isLocal } from '../state.js';
 import { settings, db } from '../store.js';
-import { INSTRUMENTS, RECORD, sampleKey } from '../instruments.js';
+import { INSTRUMENTS, PLAYABLE, RECORD, sampleKey, wordKey, wordsOf } from '../instruments.js';
 import { preview, setSample, hasSample, decode, audioCtx, setInstrumentVolume, isSilent } from '../audio.js';
 import { esc, toast, toWav, dialog } from '../ui.js';
 import { exportBase, download, readBackup, applyBackup, undoImport, canUndo, mediaSize } from '../backup.js';
@@ -17,13 +17,13 @@ export function settingsView() {
     <h1 style="margin-top:18px">Réglages</h1>
     <h2>Mon pupitre</h2>
     <div class="grid2">
-      <label class="field">Instrument<select id="setInst"><option value="">Non choisi</option>${INSTRUMENTS.map(i => `<option value="${i.id}" ${m.inst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>
+      <label class="field">Instrument<select id="setInst"><option value="">Non choisi</option>${PLAYABLE.map(i => `<option value="${i.id}" ${m.inst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>
       <label class="field">Niveau<select id="setLevel"><option value="base" ${m.level === 'base' ? 'selected' : ''}>Base</option><option value="avance" ${m.level === 'avance' ? 'selected' : ''}>Avancé</option></select></label>
       <label class="field">Tours de tourne entre deux breaks (morceau complet)<input type="number" id="setTours" min="1" max="8" value="${settings.get('tours', 2)}"></label>
     </div>
 
     <h2 style="margin-top:24px">Sons des instruments</h2>
-    <p class="muted">Par défaut, l’appli synthétise chaque frappe (sauf le repique, enregistré à la baguette en bois). Tu peux enregistrer les sons de base de tes instruments${canRec ? ' (micro ou fichier)' : ' (fichier audio : WAV, MP3, OGG)'} : accents, frappes étouffées, flas et notes fantômes en sont déduits. Tout reste sur ce téléphone.</p>
+    <p class="muted">Par défaut, l’appli synthétise chaque frappe (sauf le repique, enregistré à la baguette en bois, et le cri « Luz »). Tu peux enregistrer les sons de base de tes instruments${canRec ? ' (micro ou fichier)' : ' (fichier audio : WAV, MP3, OGG)'} : accents, frappes étouffées, flas et notes fantômes en sont déduits. Tout reste sur ce téléphone.</p>
     ${canRec ? '' : '<div class="notice">Le micro n’est pas accessible dans cette fenêtre : l’enregistrement direct marche une fois l’appli installée sur le téléphone. L’import de fichier marche partout.</div>'}
     <div class="list">${INSTRUMENTS.filter(i => i.id !== 'surdo').map(i => instRow(i, canRec)).join('')}</div>
     <div class="row" style="margin:-8px 0 20px"><button class="btn sm" data-act="volreset">Remettre tous les volumes à 100 %</button></div>
@@ -50,13 +50,20 @@ export function onInput(el) {
   out.classList.toggle('zero', +el.value < 0.05);
 }
 
+// Mots criés dans les morceaux : un son à enregistrer pour chacun.
+function spoken() {
+  const by = new Map();
+  for (const s of songs) for (const p of s.parts) for (const v of p.voices) if (v.inst === 'voix') wordsOf(v).forEach(w => by.set(wordKey(w).slice(5), w));
+  return [...by].map(([k, w]) => [k, `« ${w} »`, w]);
+}
+
 function instRow(i, canRec) {
   const vol = settings.get('vol:' + i.id, 1);
   return `<div><div class="inst-row"><b>${esc(i.name)}</b><input class="vol" type="range" min="0" max="1.5" step="0.05" value="${vol}" data-act="vol" data-inst="${i.id}" aria-label="Volume ${esc(i.name)}"><output class="volout ${vol < 0.05 ? 'zero' : ''}">${volText(vol)}</output></div>
-    <div class="strokes">${RECORD[i.family].map(([s, label]) => {
+    <div class="strokes">${(i.id === 'voix' ? spoken() : RECORD[i.family]).map(([s, label, word]) => {
       const key = `${i.id}:${s}`;
       const custom = hasSample(key);
-      return `<span class="row" style="gap:2px"><button class="btn ${custom ? 'custom' : ''}" data-act="prev" data-inst="${i.id}" data-s="${s}" >${esc(label)}</button>
+      return `<span class="row" style="gap:2px"><button class="btn ${custom ? 'custom' : ''}" data-act="prev" data-inst="${i.id}" data-s="${s}" ${word ? `data-word="${esc(word)}"` : ''}>${esc(label)}</button>
         <label class="btn ghost" title="Importer un son">⤒<input type="file" accept="audio/*" data-act="sample" data-key="${key}" hidden></label>
         ${canRec ? `<button class="btn ghost" data-act="rec" data-key="${key}" title="Enregistrer au micro">●</button>` : ''}
         ${custom ? `<button class="btn ghost" data-act="unsample" data-key="${key}" title="Revenir au son d’origine">↺</button>` : ''}</span>`;
@@ -89,7 +96,7 @@ async function storeSample(key, arrayBuffer) {
 
 export async function onAction(act, el) {
   switch (act) {
-    case 'prev': preview(el.dataset.inst, el.dataset.s); return true;
+    case 'prev': preview(el.dataset.inst, el.dataset.s, el.dataset.word); return true;
     case 'unsample':
       setSample(el.dataset.key, null);
       // supprime aussi les anciens enregistrements qui donnaient ce son
@@ -113,7 +120,7 @@ export async function onAction(act, el) {
         };
         rec.start();
         el.textContent = '■';
-        toast('Frappe maintenant… (arrêt auto dans 2 s)');
+        toast(`${el.dataset.key.startsWith('voix:') ? 'Crie' : 'Frappe'} maintenant… (arrêt auto dans 2 s)`);
         setTimeout(() => rec?.stop(), 2000);
       } catch { toast('Micro refusé'); rec = null; }
       return true;
