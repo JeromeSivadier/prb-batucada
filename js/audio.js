@@ -89,6 +89,7 @@ export async function decode(arrayBuffer) {
 // --- briques de synthèse -------------------------------------------------
 
 function env(g, t, peak, attack, decay) {
+  g.gain.value = 0; // sinon le premier échantillon peut passer à plein volume (clic)
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
@@ -284,6 +285,7 @@ function playSample(out, t, buffer, v, { gain = 1, rate = 1, decay = 0, lp = 0, 
     node = node.connect(flt);
   }
   const g = ctx.createGain();
+  g.gain.value = 0;
   g.gain.setValueAtTime(v * gain, t);
   if (decay) g.gain.setTargetAtTime(0.0001, t + decay * 0.3, decay * 0.25);
   node.connect(g).connect(out);

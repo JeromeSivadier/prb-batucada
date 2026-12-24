@@ -12,6 +12,7 @@
 //   name, sign: { text, drawing? (svg path), photo? (id de blob) },
 //   partial: bool            // break joué par certains pupitres seulement : les autres gardent la tourne
 //   feel: { inst, bars, time, gain }, // jeu relevé (placement et accents), voir feelOf
+//   dyn: [{ from, gain }],   // nuances écrites, par paliers (temps de départ, force), voir dynAt
 //   voices: [Voice], notes, confidence: 'sure' | 'approx'
 // }
 // Voice {
@@ -91,6 +92,10 @@ function feelOf(feel, inst, beat, i, k, perBar) {
   return { dt: feel.time?.[c] || 0, gain: feel.gain?.[c] ?? 1 };
 }
 
+// Nuances écrites (crescendo, piano, forte) : part.dyn = [{ from, gain }], la force change à partir du temps `from`.
+// Elles font partie de la partition : la grille exacte les garde.
+const dynAt = (dyn, beat) => (dyn || []).reduce((g, d) => (beat >= d.from ? d.gain : g), 1);
+
 export function voiceBeats(v) {
   if (v.seq?.length) {
     return v.seq.flatMap(ph => {
@@ -160,7 +165,7 @@ export function velocity(st) {
 // Force réellement jouée dans une case (jeu relevé et relief ternaire compris) : la grille s'en sert pour dessiner.
 export function forceAt(song, part, inst, beat, i, k, st) {
   const { gain = 1 } = { ...feelOf(part.feel, inst, beat, i, k, song.beatsPerBar || 4), ...(song.subdivision === 3 ? ternaryFeel(inst, i, k) : {}) };
-  return velocity(st) * gain;
+  return velocity(st) * gain * dynAt(part.dyn, beat);
 }
 
 // Compile une partie en événements { t (en temps depuis le début du segment), inst, stroke, voice }.
@@ -176,7 +181,7 @@ export function compilePart(song, part, opts = {}) {
   const loopVoices = part.kind === 'tourne' || opts.loop;
   const events = [];
 
-  const push = (v, beats, startBeat, loop) => {
+  const push = (v, beats, startBeat, loop, dyn = part.dyn) => {
     const n = beats.length;
     if (!n) return;
     // Ligne de voix : chaque cri prend le mot suivant de la liste.
@@ -190,8 +195,10 @@ export function compilePart(song, part, opts = {}) {
       const beat = beats[idx % n];
       const k = beat.length;
       beat.forEach((st, i) => {
-        const { dt = 0, ...feel } = feelOf(part.feel, v.inst, idx, i, k, song?.beatsPerBar || 4);
-        if (st !== '.' && st !== '-') events.push({ t: t - from + i / k + dt, inst: v.inst, stroke: st, voice: v.id, ...feel, ...(said ? { word: said[idx % n][i] } : {}), ...(song?.subdivision === 3 ? ternaryFeel(v.inst, i, k) : {}) });
+        if (st === '.' || st === '-') return;
+        const tern = song?.subdivision === 3 ? ternaryFeel(v.inst, i, k) : {};
+        const { dt = 0, gain = 1 } = { ...feelOf(part.feel, v.inst, idx, i, k, song?.beatsPerBar || 4), ...tern };
+        events.push({ t: t - from + i / k + dt, inst: v.inst, stroke: st, voice: v.id, ...tern, gain: gain * dynAt(dyn, idx % base), ...(said ? { word: said[idx % n][i] } : {}) });
       });
     }
   };
@@ -204,7 +211,7 @@ export function compilePart(song, part, opts = {}) {
     if (tourne && tourne !== part) {
       const covered = new Set(voices.map(v => v.inst));
       for (const v of selectVoices(tourne, level)) {
-        if (!covered.has(v.inst)) push({ ...v, id: v.id + '@tourne' }, voiceBeats(v), 0, true);
+        if (!covered.has(v.inst)) push({ ...v, id: v.id + '@tourne' }, voiceBeats(v), 0, true, null);
       }
     }
   }

@@ -80,6 +80,10 @@ function cleanSong(raw) {
       const f = p.feel, list = (a, lo, hi, d) => (Array.isArray(a) ? a.slice(0, 48).map(x => num(x, d, lo, hi)) : undefined);
       if (f && INST.has(f.inst)) p.feel = { inst: f.inst, bars: num(f.bars, 1, 0, 1000), time: list(f.time, -0.12, 0.12, 0), gain: list(f.gain, 0, 2, 1) }; else delete p.feel;
     }
+    if (p.dyn !== undefined) {
+      p.dyn = (Array.isArray(p.dyn) ? p.dyn : []).filter(d => d && typeof d === 'object').slice(0, 64).map(d => ({ from: num(d.from, 0, 0, 1000), gain: num(d.gain, 1, 0, 2) }));
+      if (!p.dyn.length) delete p.dyn;
+    }
     if (p.loopFrom != null) p.loopFrom = num(p.loopFrom, 0, 0, 1000);
     for (const v of p.voices) {
       if (!v || typeof v.id !== 'string' || !/^[\w@.-]+$/.test(v.id)) return fail(`${p.name} : identifiant de ligne invalide`);

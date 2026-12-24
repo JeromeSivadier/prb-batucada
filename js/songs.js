@@ -551,11 +551,14 @@ const ayo = {
   order: ['break2', 'break1', 'break2'],
   parts: [
     S('intro', 'intro', 'Intro', [
-      V('ai-rep', 'repique', 'Repique', `${AYO_P} | ${R(4)} | ${R(8)} | ${AYO_P} | ${R(4)} | ${AYO_P} | xxx.x... xxx.x... xxx.x... x...`),
-      V('ai-tous', 'tous', 'Tous', `${R(8)} | ${AYO_P} | x... - - - | ${R(16)}`),
-      V('ai-surdo', 'surdo', 'Surdos', '- - - - | s... - - - | - - - - | s... - - - | s... - - - | s... - - - | s... - - - | s... - - -'),
-      V('ai-aigus', 'aigus', 'Aigus', `${R(16)} | - x... - x... | - x... - x... | - x... - x... | - - - -`),
-    ], { notes: 'Phrase d’appel du repique (en triples croches), reprise par tous au 2e passage.', sources: [DRIVE('1d2LCREHe-4DjbYaoEmMEqqG55a3lgYtW')] }),
+      V('ai-rep', 'repique', 'Repique', `${R(36)} | ${AYO_P} | ${R(4)} | ${R(8)} | ${AYO_P} | ${R(4)} | ${AYO_P} | xxx.x... xxx.x... xxx.x... x...`),
+      V('ai-tous', 'tous', 'Tous', `${rep('s... s... s... s...', 8)} | ${R(4)} | ${R(8)} | ${AYO_P} | x... - - - | ${R(16)}`),
+      V('ai-surdo', 'surdo', 'Surdos', `${R(36)} | ` + '- - - - | s... - - - | - - - - | s... - - - | s... - - - | s... - - - | s... - - - | s... - - -'),
+      V('ai-aigus', 'aigus', 'Aigus', `${R(36)} | ${R(16)} | - x... - x... | - x... - x... | - x... - x... | - - - -`),
+    ], {
+      // Crescendo de 4 × 8 temps, puis 4 temps de silence.
+      dyn: [{ from: 0, gain: 0.04 }, { from: 8, gain: 0.16 }, { from: 16, gain: 0.5 }, { from: 24, gain: 1.3 }, { from: 32, gain: 1 }],
+      notes: 'Crescendo : tous jouent chaque temps, de quasi inaudible à très fort, un palier tous les 8 temps. 4 temps de silence, puis phrase d’appel du repique (en triples croches), reprise par tous au 2e passage.', sources: [DRIVE('1d2LCREHe-4DjbYaoEmMEqqG55a3lgYtW')] }),
     S('tourne', 'tourne', 'Tourne', [
       V('at-contra', 'surdo-contra', 'Contra', 's... x... s... x...'),
       V('at-marc', 'surdo-marc', 'Marcação', 'x... s... x... s...'),
